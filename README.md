@@ -1,12 +1,14 @@
-# Hackathon Starter
+# TradeMate AI
 
-Next.js 16 (App Router) · TypeScript · Tailwind CSS v4 · Prisma 7 (SQLite)
+해외 바이어 문의를 AI로 분석해 제품 사양 추출 · 견적 필수 정보 누락 확인 · 영문 회신 이메일을 생성합니다.
+
+Next.js 16 (App Router) · TypeScript · Tailwind CSS v4 · Claude API · Prisma 7 (SQLite)
 
 ## 시작하기
 
 ```bash
 npm install            # postinstall에서 prisma generate 자동 실행
-cp .env.example .env   # 처음 한 번
+cp .env.example .env   # 처음 한 번 — ANTHROPIC_API_KEY 입력
 npm run db:migrate     # DB 생성 + 마이그레이션 적용
 npm run db:seed        # (선택) 샘플 데이터
 npm run dev            # http://localhost:3000
@@ -35,12 +37,16 @@ prisma/
   migrations/
 prisma.config.ts       # Prisma 설정 (DATABASE_URL, seed 등)
 src/
-  app/                 # 라우트
+  app/                 # 라우트 (page.tsx, actions.ts: 문의 분석 Server Action)
+  components/inquiry/  # 문의 입력 · 분석 결과 UI
+  lib/rfq/             # 분석 스키마(zod) · Claude 호출
   lib/prisma.ts        # PrismaClient 싱글톤 (서버 전용)
   generated/prisma/    # 생성된 Prisma Client (git 제외)
 ```
 
 ## 참고
+
+- 배포 환경(Vercel)에도 `ANTHROPIC_API_KEY` 환경변수를 등록해야 AI 분석이 동작합니다.
 
 - 현재 페이지는 DB를 사용하지 않습니다 (Vercel에서는 SQLite를 쓸 수 없으므로, DB가 필요해지면 Postgres 등 호스팅 DB로 전환하세요).
 - `next.config.ts`에 `cacheComponents`가 켜져 있습니다. 서버 컴포넌트에서 DB를 조회할 때는 `await connection()` + `<Suspense>`로 감싸거나 `"use cache"`를 사용하세요 .

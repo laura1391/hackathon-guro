@@ -13,8 +13,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Hackathon Starter",
-  description: "Next.js + TypeScript + Tailwind CSS + Prisma",
+  title: "TradeMate AI",
+  description: "해외 바이어 문의 AI 분석 및 견적 지원",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
