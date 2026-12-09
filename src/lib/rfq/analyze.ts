@@ -1,80 +1,37 @@
 import "server-only";
-import Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
-import {
-  REQUIRED_COMMERCIAL_FIELDS,
-  REQUIRED_PRODUCT_FIELDS,
-  RfqAnalysisSchema,
-  type RfqAnalysis,
-} from "./schema";
+import { callClaude } from "./claude";
+import { COMMERCIAL_FIELDS, PRODUCT_FIELDS, RfqAnalysisSchema, type RfqAnalysis } from "./schema";
 
-const MODEL = "claude-opus-5-5";
-
-const requiredList = [
-  ...REQUIRED_PRODUCT_FIELDS.map((f) => `- 제품별 ${f.label} (${f.key})`),
-  ...REQUIRED_COMMERCIAL_FIELDS.map((f) => `- ${f.label} (${f.key})`),
+const fieldGuide = [
+  "제품별 항목:",
+  ...PRODUCT_FIELDS.map((f) => `- ${f.key}: ${f.label} (${f.hint})`),
+  "거래 조건 항목:",
+  ...COMMERCIAL_FIELDS.map((f) => `- ${f.key}: ${f.label} (${f.hint})`),
 ].join("\n");
 
-const SYSTEM_PROMPT = `당신은 변압기·코일 등 전기 부품 제조사의 해외영업 어시스턴트입니다.
-해외 바이어의 이메일/RFQ를 읽고 견적 준비에 필요한 정보를 정리합니다.
+const SYSTEM_PROMPT = `당신은 배전용 변압기(Pad-mounted, Pole-mounted, Control Transformer 등) 제조사의 해외영업 어시스턴트입니다.
+해외 바이어의 이메일/RFQ를 읽고 견적에 필요한 사양과 거래 조건을 정리합니다.
 
-## 추출 규칙
-- 문의에 명시된 정보만 추출합니다. 추측하거나 일반적인 값으로 채우지 말고, 없으면 null로 둡니다.
-- 제품이 여러 개면 products에 제품별로 나눠 담습니다. 제품 언급이 전혀 없으면 빈 항목 하나를 넣습니다.
-- 단위는 원문 그대로 유지합니다 (예: "3 kVA", "IN 230V / OUT 24V").
+## 추출할 항목
+${fieldGuide}
 
-## 견적 필수 정보
-아래 항목이 없거나 모호하면 missing_info에 넣습니다 (제품이 여러 개면 제품별로 확인):
-${requiredList}
-필수가 아니어도 견적 금액에 영향을 주는 모호한 점(예: 단상/3상 불명확, 인증 요구 여부)이 있으면 함께 넣어도 됩니다.
-필수 항목이 모두 있으면 ready_for_quote를 true로 합니다.
-
-## 회신 이메일 (reply_email)
-- 바이어에게 보낼 정중하고 간결한 비즈니스 영어로 작성합니다.
-- ready_for_quote가 false면: 문의에 감사 → 이해한 요구사항을 짧게 확인 → 누락 정보를 번호 목록으로 질문 → 회신 받는 대로 견적 송부 예정.
-- ready_for_quote가 true면: 문의에 감사 → 이해한 요구사항 확인 → 견적서를 곧 송부하겠다는 안내.
-- 바이어 이름을 알면 "Dear Mr./Ms. 성" 형식으로, 모르면 "Dear Sir or Madam,"으로 시작합니다.
-- 서명은 "[Your Name]\\n[Company Name]" 자리표시자로 남깁니다. 가격·납기를 임의로 약속하지 않습니다.
-
-summary_ko, label_ko, reason_ko는 한국어로, question_en과 reply_email은 영어로 작성합니다.`;
-
-export class RfqAnalysisError extends Error {}
-
-let client: Anthropic | undefined;
-function getClient() {
-  // ANTHROPIC_API_KEY 환경변수(또는 로컬의 `ant auth login` 프로필)를 사용
-  client ??= new Anthropic();
-  return client;
-}
+## 규칙
+- 문의에 명시된 정보만 추출합니다. 업계 관행이나 다른 항목에서 추정한 값으로 채우지 않습니다.
+  예: 냉각 방식이 없으면 Pad-mounted라도 ONAN으로 채우지 말고 missing으로 둡니다.
+- 각 항목의 status:
+  - provided: 문의에 명확히 있음. value는 원문 표현을 살려 단위까지 적습니다 (예: "480Y/277 V").
+  - missing: 문의에 없음. value는 null.
+  - unclear: 값이 모호하거나(예: "around 300kVA", "copper or aluminum"), 서로 충돌하거나(예: 본문과 표의 수량이 다름),
+    단위가 없어 해석이 갈리는 경우. value에는 읽힌 그대로를 적고, note에 무엇을 확인해야 하는지 한국어로 씁니다.
+- 제품이 여러 개면 products에 제품별로 나눕니다. 결제 조건·인코텀즈·납기처럼 모든 제품에 공통인 조건은 commercial에 넣습니다.
+- 제품 언급이 전혀 없으면 모든 항목이 missing인 제품 하나를 넣습니다.
+- summary_ko는 한국어로, 나머지 value는 원문 언어 그대로 씁니다.`;
 
 export async function analyzeRfq(inquiry: string): Promise<RfqAnalysis> {
-  const response = await getClient().beta.messages.parse({
-    model: MODEL,
-    max_tokens: 16000,
-    betas: ["server-side-fallback-2026-07-01"],
-    // 안전 분류기가 요청을 거절하면 서버에서 대체 모델로 자동 재시도
-    fallbacks: "default",
-    output_config: {
-      effort: "medium",
-      format: betaZodOutputFormat(RfqAnalysisSchema),
-    },
+  return callClaude({
     system: SYSTEM_PROMPT,
-    messages: [
-      {
-        role: "user",
-        content: `다음 바이어 문의를 분석해 주세요.\n\n<inquiry>\n${inquiry}\n</inquiry>`,
-      },
-    ],
+    format: betaZodOutputFormat(RfqAnalysisSchema),
+    userContent: `다음 바이어 문의를 분석해 주세요.\n\n<inquiry>\n${inquiry}\n</inquiry>`,
   });
-
-  if (response.stop_reason === "refusal") {
-    throw new RfqAnalysisError("AI가 이 문의의 분석을 거절했습니다. 내용을 확인해 주세요.");
-  }
-  if (response.stop_reason === "max_tokens") {
-    throw new RfqAnalysisError("문의 내용이 너무 길어 분석이 중간에 끊겼습니다.");
-  }
-  if (!response.parsed_output) {
-    throw new RfqAnalysisError("AI 응답을 해석하지 못했습니다. 다시 시도해 주세요.");
-  }
-  return response.parsed_output;
 }

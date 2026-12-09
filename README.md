@@ -1,6 +1,11 @@
 # TradeMate AI
 
-해외 바이어 문의를 AI로 분석해 제품 사양 추출 · 견적 필수 정보 누락 확인 · 영문 회신 이메일을 생성합니다.
+해외 바이어 문의를 AI로 분석해 견적서 작성까지 한 화면에서 진행합니다.
+
+1. 문의 입력 → 2. AI 사양 추출 · 필수 정보 확인(직접 수정 가능) → 3. 영문 회신/추가 문의 이메일
+→ 4. 원가표(BOM) 불러오기 · 원가 수정 → 5. 견적 단가 · 마진 산출 · 승인 → 6. 영문 견적서 PDF
+
+> 원가표는 시연용 샘플(가상 데이터)입니다: `src/lib/quote/cost-tables.ts`
 
 Next.js 16 (App Router) · TypeScript · Tailwind CSS v4 · Claude API · Prisma 7 (SQLite)
 
@@ -37,9 +42,10 @@ prisma/
   migrations/
 prisma.config.ts       # Prisma 설정 (DATABASE_URL, seed 등)
 src/
-  app/                 # 라우트 (page.tsx, actions.ts: 문의 분석 Server Action)
-  components/inquiry/  # 문의 입력 · 분석 결과 UI
-  lib/rfq/             # 분석 스키마(zod) · Claude 호출
+  app/                 # 라우트 (page.tsx, actions.ts: AI Server Action)
+  components/trademate/ # 단계별 화면 (Workflow.tsx가 전체 상태 관리)
+  lib/rfq/             # 분석 스키마(zod) · Claude 호출 (사양 추출, 이메일 생성)
+  lib/quote/           # 원가표 데이터 · 원가표 매칭 · 원가/단가 계산 · PDF 견적서
   lib/prisma.ts        # PrismaClient 싱글톤 (서버 전용)
   generated/prisma/    # 생성된 Prisma Client (git 제외)
 ```

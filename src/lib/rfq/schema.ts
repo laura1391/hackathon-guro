@@ -2,29 +2,66 @@ import { z } from "zod";
 
 /**
  * 바이어 문의(RFQ) 분석 결과 스키마.
- * Claude 구조화 출력(structured outputs)의 형식이자, 화면에서 쓰는 타입의 기준.
- * 값이 문의에 없으면 추측하지 않고 null로 둔다.
+ * Claude 구조화 출력의 형식이자, 화면에서 사용자가 수정하는 데이터의 기준.
+ *
+ * 각 항목은 값과 상태를 함께 가진다.
+ * - provided: 문의에 명확히 있음
+ * - missing : 문의에 없음 (값은 null → 화면에 '정보 없음')
+ * - unclear : 모호하거나 서로 충돌 (note에 이유)
  */
+export const FIELD_STATUSES = ["provided", "missing", "unclear"] as const;
+export type FieldStatus = (typeof FIELD_STATUSES)[number];
+
+export const SpecFieldSchema = z.object({
+  value: z.string().nullable().describe("원문 그대로의 값(단위 포함). 문의에 없으면 null"),
+  status: z.enum(FIELD_STATUSES),
+  note: z
+    .string()
+    .nullable()
+    .describe("unclear일 때 무엇이 모호/충돌하는지 한국어로 한 문장. 그 외에는 null"),
+});
+export type SpecField = z.infer<typeof SpecFieldSchema>;
+
+export const PRODUCT_FIELDS = [
+  { key: "product_type", label: "제품 종류", hint: "예: Pad-mounted Transformer", required: true },
+  { key: "capacity", label: "용량", hint: "예: 300 kVA", required: true },
+  { key: "quantity", label: "수량", hint: "예: 10 Units", required: true },
+  { key: "primary_voltage", label: "1차 전압", hint: "예: 34.5 kV", required: true },
+  { key: "secondary_voltage", label: "2차 전압", hint: "예: 480Y/277 V", required: true },
+  { key: "frequency", label: "주파수", hint: "예: 60 Hz", required: true },
+  { key: "phase", label: "상", hint: "예: 3 Phase", required: true },
+  { key: "winding_material", label: "권선 재질", hint: "Copper / Aluminum", required: true },
+  { key: "cooling", label: "냉각 방식", hint: "예: ONAN", required: true },
+  { key: "loop_radial", label: "Loop / Radial", hint: "Loop feed / Radial feed", required: true },
+  { key: "connection", label: "연결 방식", hint: "예: Delta / Wye", required: false },
+] as const;
+
+export const COMMERCIAL_FIELDS = [
+  { key: "incoterms", label: "인코텀즈", hint: "예: FOB Busan", required: true },
+  { key: "payment_terms", label: "결제 조건", hint: "예: T/T", required: true },
+  { key: "delivery", label: "납기 조건", hint: "예: 8 weeks after PO", required: true },
+] as const;
+
+export type ProductFieldKey = (typeof PRODUCT_FIELDS)[number]["key"];
+export type CommercialFieldKey = (typeof COMMERCIAL_FIELDS)[number]["key"];
+
+const productShape = Object.fromEntries(
+  PRODUCT_FIELDS.map((f) => [f.key, SpecFieldSchema.describe(`${f.label} (${f.hint})`)]),
+) as Record<ProductFieldKey, typeof SpecFieldSchema>;
+
+const commercialShape = Object.fromEntries(
+  COMMERCIAL_FIELDS.map((f) => [f.key, SpecFieldSchema.describe(`${f.label} (${f.hint})`)]),
+) as Record<CommercialFieldKey, typeof SpecFieldSchema>;
+
 export const ProductSpecSchema = z.object({
   product_name: z
     .string()
     .nullable()
-    .describe("제품명/모델명 (예: Toroidal Transformer, Model TX-500)"),
-  product_type: z
-    .string()
-    .nullable()
-    .describe("제품 종류 (예: transformer, reactor, coil)"),
-  capacity: z.string().nullable().describe("용량, 단위 포함 (예: 500VA, 3kVA)"),
-  voltage: z
-    .string()
-    .nullable()
-    .describe("전압. 입력/출력이 있으면 함께 표기 (예: IN 220V / OUT 24V)"),
-  frequency: z.string().nullable().describe("주파수 (예: 50/60Hz)"),
-  phase: z.string().nullable().describe("상 (예: single-phase, 3-phase)"),
-  quantity: z.string().nullable().describe("수량, 단위 포함 (예: 1,000 pcs)"),
+    .describe("바이어가 쓴 제품명/모델명 그대로. 없으면 null"),
+  ...productShape,
   other_specs: z
     .array(z.string())
-    .describe("그 밖의 사양: 인증(UL, CE), 절연등급, 치수, 단자 형태 등"),
+    .describe("그 밖에 언급된 사양: 인증(UL, CE), 효율 기준, 탭, 임피던스 등"),
 });
 
 export const RfqAnalysisSchema = z.object({
@@ -36,43 +73,43 @@ export const RfqAnalysisSchema = z.object({
     country: z.string().nullable(),
   }),
   products: z.array(ProductSpecSchema).describe("문의된 제품 목록 (제품별 1개 항목)"),
-  commercial: z.object({
-    delivery: z.string().nullable().describe("희망 납기 또는 리드타임"),
-    incoterms: z.string().nullable().describe("인코텀즈 (예: FOB Busan, CIF Hamburg)"),
-    destination: z.string().nullable().describe("도착지 국가/항구"),
-    payment_terms: z.string().nullable(),
-    currency: z.string().nullable(),
-    target_price: z.string().nullable(),
-  }),
-  missing_info: z
-    .array(
-      z.object({
-        field: z.string().describe("누락 항목 키 (예: products[0].voltage, commercial.incoterms)"),
-        label_ko: z.string().describe("누락 항목 이름 (한국어)"),
-        reason_ko: z.string().describe("견적에 왜 필요한지 (한국어, 한 문장)"),
-        question_en: z.string().describe("바이어에게 보낼 영문 질문 한 문장"),
-      }),
-    )
-    .describe("견적 산출에 필요하지만 문의에 없거나 모호한 정보"),
-  ready_for_quote: z.boolean().describe("필수 정보가 모두 있어 바로 견적 가능한지"),
-  reply_email: z.object({
-    subject: z.string(),
-    body: z.string().describe("영문 이메일 본문 (인사말~서명까지, 줄바꿈 포함)"),
-  }),
+  commercial: z.object(commercialShape),
 });
 
 export type ProductSpec = z.infer<typeof ProductSpecSchema>;
 export type RfqAnalysis = z.infer<typeof RfqAnalysisSchema>;
 
-/** 견적 산출 필수 항목 — 화면의 체크리스트와 프롬프트가 같은 기준을 쓴다. */
-export const REQUIRED_PRODUCT_FIELDS = [
-  { key: "product_name", label: "제품명" },
-  { key: "capacity", label: "용량" },
-  { key: "voltage", label: "전압" },
-  { key: "quantity", label: "수량" },
-] as const satisfies ReadonlyArray<{ key: keyof ProductSpec; label: string }>;
+/** 영문 회신 이메일 */
+export const ReplyEmailSchema = z.object({
+  subject: z.string(),
+  body: z.string().describe("영문 이메일 본문 (인사말~서명까지, 줄바꿈 포함)"),
+});
+export type ReplyEmail = z.infer<typeof ReplyEmailSchema>;
 
-export const REQUIRED_COMMERCIAL_FIELDS = [
-  { key: "delivery", label: "납기" },
-  { key: "incoterms", label: "인코텀즈" },
-] as const satisfies ReadonlyArray<{ key: keyof RfqAnalysis["commercial"]; label: string }>;
+/** 확인이 필요한 항목(정보 없음 또는 확인 필요) 목록 — 필수 항목만 */
+export type OpenItem = {
+  scope: string; // "제품 1" | "거래 조건"
+  label: string;
+  status: Exclude<FieldStatus, "provided">;
+  note: string | null;
+};
+
+export function listOpenItems(spec: RfqAnalysis): OpenItem[] {
+  const items: OpenItem[] = [];
+  spec.products.forEach((product, i) => {
+    const scope = spec.products.length > 1 ? `제품 ${i + 1}` : "제품";
+    for (const f of PRODUCT_FIELDS) {
+      const field = product[f.key];
+      if (f.required && field.status !== "provided") {
+        items.push({ scope, label: f.label, status: field.status, note: field.note });
+      }
+    }
+  });
+  for (const f of COMMERCIAL_FIELDS) {
+    const field = spec.commercial[f.key];
+    if (f.required && field.status !== "provided") {
+      items.push({ scope: "거래 조건", label: f.label, status: field.status, note: field.note });
+    }
+  }
+  return items;
+}

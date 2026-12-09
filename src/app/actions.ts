@@ -1,56 +1,46 @@
 "use server";
 
-import Anthropic from "@anthropic-ai/sdk";
-import { analyzeRfq, RfqAnalysisError } from "@/lib/rfq/analyze";
-import type { RfqAnalysis } from "@/lib/rfq/schema";
+import { analyzeRfq } from "@/lib/rfq/analyze";
+import { toUserMessage } from "@/lib/rfq/claude";
+import { generateReplyEmail } from "@/lib/rfq/email";
+import { RfqAnalysisSchema, type ReplyEmail, type RfqAnalysis } from "@/lib/rfq/schema";
 
-export type AnalyzeState =
-  | { status: "idle" }
-  | { status: "success"; inquiry: string; result: RfqAnalysis }
-  | { status: "error"; inquiry: string; message: string };
+type Result<T> = { ok: true; data: T } | { ok: false; message: string };
 
 const MAX_INQUIRY_LENGTH = 20000;
 
-export async function analyzeInquiry(
-  _prev: AnalyzeState,
-  formData: FormData,
-): Promise<AnalyzeState> {
-  const inquiry = String(formData.get("inquiry") ?? "").trim();
-
-  if (!inquiry) {
-    return { status: "error", inquiry, message: "바이어 문의 내용을 입력해 주세요." };
-  }
+function validateInquiry(raw: string): string | null {
+  const inquiry = raw.trim();
+  if (!inquiry) return "바이어 문의 내용을 입력해 주세요.";
   if (inquiry.length > MAX_INQUIRY_LENGTH) {
-    return {
-      status: "error",
-      inquiry,
-      message: `문의 내용은 ${MAX_INQUIRY_LENGTH.toLocaleString()}자 이하로 입력해 주세요.`,
-    };
+    return `문의 내용은 ${MAX_INQUIRY_LENGTH.toLocaleString()}자 이하로 입력해 주세요.`;
   }
+  return null;
+}
 
+/** 기능 1~3: 문의 분석 · 사양 추출 · 누락/확인 필요 판정 */
+export async function analyzeInquiry(inquiry: string): Promise<Result<RfqAnalysis>> {
+  const invalid = validateInquiry(inquiry);
+  if (invalid) return { ok: false, message: invalid };
   try {
-    const result = await analyzeRfq(inquiry);
-    return { status: "success", inquiry, result };
+    return { ok: true, data: await analyzeRfq(inquiry.trim()) };
   } catch (error) {
-    return { status: "error", inquiry, message: toUserMessage(error) };
+    return { ok: false, message: toUserMessage(error) };
   }
 }
 
-function toUserMessage(error: unknown): string {
-  if (error instanceof RfqAnalysisError) return error.message;
-  if (error instanceof Anthropic.AuthenticationError) {
-    return "AI API 키가 올바르지 않습니다. ANTHROPIC_API_KEY 설정을 확인해 주세요.";
+/** 기능 4: 사용자가 검토한 사양 기준으로 영문 회신/추가 문의 이메일 생성 */
+export async function createReplyEmail(
+  inquiry: string,
+  spec: RfqAnalysis,
+): Promise<Result<ReplyEmail>> {
+  const invalid = validateInquiry(inquiry);
+  if (invalid) return { ok: false, message: invalid };
+  const parsed = RfqAnalysisSchema.safeParse(spec);
+  if (!parsed.success) return { ok: false, message: "사양 데이터 형식이 올바르지 않습니다." };
+  try {
+    return { ok: true, data: await generateReplyEmail(inquiry.trim(), parsed.data) };
+  } catch (error) {
+    return { ok: false, message: toUserMessage(error) };
   }
-  if (error instanceof Anthropic.RateLimitError) {
-    return "AI 요청이 많아 잠시 제한되었습니다. 잠시 후 다시 시도해 주세요.";
-  }
-  if (error instanceof Anthropic.APIError) {
-    console.error("Claude API error", error.status, error.message);
-    return `AI 분석 중 오류가 발생했습니다 (${error.status ?? "network"}). 잠시 후 다시 시도해 주세요.`;
-  }
-  if (error instanceof Error && /api key|credentials|authentication/i.test(error.message)) {
-    return "AI API 키가 설정되지 않았습니다. ANTHROPIC_API_KEY 환경변수를 설정해 주세요.";
-  }
-  console.error(error);
-  return "알 수 없는 오류가 발생했습니다. 다시 시도해 주세요.";
 }
