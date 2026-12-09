@@ -18,6 +18,7 @@ import { EmailStep } from "./EmailStep";
 import { CostStep } from "./CostStep";
 import { PricingStep } from "./PricingStep";
 import { QuoteStep, createInitialMeta, renewMeta } from "./QuoteStep";
+import { STEP_ICONS } from "./StepIcons";
 
 /** 신규 견적 작성 7단계 (spec 8-2) */
 const STEPS = [
@@ -287,6 +288,7 @@ export function Workflow() {
           {STEPS.map((s, i) => {
             const active = i === step;
             const complete = done[i] && !active;
+            const Icon = STEP_ICONS[i];
             return (
               <li key={s.short} className="flex-1">
                 <button
@@ -294,18 +296,27 @@ export function Workflow() {
                   disabled={!reachable[i]}
                   onClick={() => goTo(i)}
                   aria-current={active ? "step" : undefined}
-                  className={`flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
+                  className={`flex w-full flex-col items-center gap-1.5 rounded-lg px-2.5 py-2 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
                     active ? "bg-blue-600 text-white shadow" : "text-slate-600 hover:bg-slate-100"
                   }`}
                 >
                   <span
-                    className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-bold ${
-                      active ? "bg-white text-blue-700" : complete ? "bg-emerald-500 text-white" : "bg-slate-200 text-slate-600"
+                    className={`flex h-8 w-8 items-center justify-center rounded-lg bg-white ${
+                      active ? "shadow-sm" : "ring-1 ring-slate-200"
                     }`}
                   >
-                    {complete ? "✓" : i + 1}
+                    <Icon />
                   </span>
-                  <span className="whitespace-nowrap">{s.short}</span>
+                  <span className="flex items-center gap-1.5">
+                    <span
+                      className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-bold ${
+                        active ? "bg-white text-blue-700" : complete ? "bg-emerald-500 text-white" : "bg-slate-200 text-slate-600"
+                      }`}
+                    >
+                      {complete ? "✓" : i + 1}
+                    </span>
+                    <span className="whitespace-nowrap">{s.short}</span>
+                  </span>
                 </button>
               </li>
             );
