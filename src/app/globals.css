@@ -58,3 +58,48 @@ body {
     0 0 0 1px rgb(255 255 255 / 0.08),
     0 30px 80px -20px rgb(2 6 23 / 0.7);
 }
+
+/*
+ * 마우스를 올리면: 연한 초록 배경 + 살짝 떠오르는 효과 (모든 버튼 · 링크 · 단계 · 폴더 카드 공통).
+ * 레이어 밖(unlayered) 규칙이라 각 컴포넌트의 hover: 유틸리티보다 우선한다.
+ * - 터치 기기(hover 없음)에서는 적용하지 않는다 (눌린 상태로 남지 않게)
+ * - 움직임 줄이기 설정이면 색만 바뀌고 떠오르지 않는다
+ * - 비활성 요소 · 입력칸은 제외, 필요하면 .no-hover-lift 로 개별 제외
+ * - 삭제 같은 위험 버튼(.hover-danger)은 빨간색을 유지하고 떠오르기만 한다
+ * - 문장 속 글자 링크(밑줄)는 초록 배경만 (떠오름 · 그림자 없음)
+ */
+:is(a[href], button):is(.underline, [class~="hover:underline"]) {
+  border-radius: 0.25rem;
+}
+
+:is(button, a[href], [role="button"]):not(:disabled, [aria-disabled="true"], .no-hover-lift) {
+  transition:
+    background-color 0.18s ease-out,
+    border-color 0.18s ease-out,
+    color 0.18s ease-out,
+    box-shadow 0.18s ease-out,
+    transform 0.18s ease-out;
+}
+
+@media (hover: hover) {
+  :is(button, a[href], [role="button"]):not(:disabled, [aria-disabled="true"], .no-hover-lift, .hover-danger):hover {
+    background-color: #ecfdf5; /* emerald-50 */
+    border-color: #6ee7b7; /* emerald-300 */
+    color: #065f46; /* emerald-800 */
+  }
+
+  :is(button, a[href], [role="button"]):not(:disabled, [aria-disabled="true"], .no-hover-lift, .underline, [class~="hover:underline"]):hover {
+    box-shadow: 0 8px 18px -6px rgb(6 78 59 / 0.28);
+  }
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  :is(button, a[href], [role="button"]):not(:disabled, [aria-disabled="true"], .no-hover-lift, .underline, [class~="hover:underline"]):hover {
+    transform: translateY(-2px);
+  }
+
+  :is(button, a[href], [role="button"]):not(:disabled, [aria-disabled="true"], .no-hover-lift, .underline, [class~="hover:underline"]):active {
+    transform: translateY(0);
+    box-shadow: 0 2px 6px -2px rgb(6 78 59 / 0.25);
+  }
+}
