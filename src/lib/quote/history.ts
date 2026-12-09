@@ -94,6 +94,8 @@ export type QuoteListItem = {
   marginPct: number;
   approvedAt: string | null;
   copiedFromId: string | null;
+  /** 직접 지정한 나라 폴더 (없으면 바이어 국가로 자동 분류) */
+  countryId: string | null;
   createdAt: string;
   updatedAt: string;
   /** 고객 발송용 PDF가 함께 저장되었는지 */

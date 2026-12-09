@@ -2,9 +2,10 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { fetchTemplates } from "@/app/cost-tables/actions";
-import { fetchQuote, fetchQuotePdf, fetchQuotes, removeQuote } from "@/app/quotes/actions";
+import { fetchCountries, fetchQuote, fetchQuotePdf, fetchQuotes, moveQuoteToCountry, removeQuote } from "@/app/quotes/actions";
+import { flagOf, folderOf, matchCountry, UNASSIGNED, type QuoteCountry } from "@/lib/quote/countries";
 import { formatKrw, formatMoney } from "@/lib/quote/calc";
 import { compareWithCurrent, type ProductComparison } from "@/lib/quote/compare";
 import { describeChange } from "@/lib/quote/diff";
@@ -14,6 +15,7 @@ import { saveBlob } from "@/lib/quote/pdf-fonts";
 import { buildInternalReport, calcAll, quoteFileName } from "@/lib/quote/report";
 import { PRICING_METHODS, type CostTemplate } from "@/lib/quote/types";
 import { CostLinesTable } from "@/components/costs/CostLinesTable";
+import { ALL, CountryFolders } from "./CountryFolders";
 import { ChangeList, formatDateTime } from "@/components/costs/TemplateManager";
 import { Badge, Button, buttonClass, Card, ErrorMessage, inputClass, Modal, NumberInput } from "@/components/ui";
 
@@ -49,14 +51,33 @@ export function QuoteHistory() {
   const [error, setError] = useState<string | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
   const [downloading, setDownloading] = useState<string | null>(null);
+  const [countries, setCountries] = useState<QuoteCountry[]>([]);
+  /** 선택한 나라 폴더 (ALL = 전체, UNASSIGNED = 미분류) */
+  const [folder, setFolder] = useState<string>(ALL);
 
   const reload = useCallback(async (q?: string) => {
-    const res = await fetchQuotes(q);
+    const [res, cs] = await Promise.all([fetchQuotes(q), fetchCountries()]);
+    if (cs.ok) setCountries(cs.data);
     if (res.ok) {
       setQuotes(res.data);
-      setError(null);
+      setError(cs.ok ? null : cs.message);
     } else setError(res.message);
   }, []);
+
+  /** 폴더별 견적 수와 지금 폴더에 보일 견적 */
+  const { counts, visible } = useMemo(() => {
+    const counts: Record<string, number> = { [ALL]: quotes?.length ?? 0 };
+    const byQuote = new Map<string, string>();
+    for (const q of quotes ?? []) {
+      const f = folderOf(q, countries);
+      byQuote.set(q.id, f);
+      counts[f] = (counts[f] ?? 0) + 1;
+    }
+    const visible = folder === ALL ? quotes : quotes?.filter((q) => byQuote.get(q.id) === folder);
+    return { counts, visible };
+  }, [quotes, countries, folder]);
+  const folderName =
+    folder === ALL ? null : folder === UNASSIGNED ? "미분류" : (countries.find((c) => c.id === folder)?.name ?? null);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- 첫 화면 진입 시 목록 불러오기
@@ -66,8 +87,8 @@ export function QuoteHistory() {
   return (
     <div className="space-y-6">
       <Card
-        title="저장된 견적"
-        description="견적서 PDF를 다운로드하거나 '이력에 저장'하면 여기에 남습니다. 저장 당시의 원가 · 환율 · 단가가 그대로 보존됩니다."
+        title={folderName ? `저장된 견적 · ${folderName}` : "저장된 견적"}
+        description="견적서 PDF를 다운로드하거나 '이력에 저장'하면 여기에 남습니다. 저장 당시의 원가 · 환율 · 단가가 그대로 보존됩니다. 바이어 국가에 따라 나라별 폴더로 자동 분류됩니다."
         actions={
           <form
             className="flex gap-2"
@@ -82,13 +103,27 @@ export function QuoteHistory() {
               placeholder="견적번호 · 바이어 · 제품 검색"
               className={`${inputClass} w-56`}
             />
-            <Button size="sm" type="submit">
+            <Button size="sm" type="submit" className="whitespace-nowrap">
               검색
             </Button>
           </form>
         }
       >
         {error && <ErrorMessage>{error}</ErrorMessage>}
+        {quotes !== null && (
+          <div className="mb-5">
+            <CountryFolders
+              countries={countries}
+              counts={counts}
+              selected={folder}
+              onSelect={setFolder}
+              onChanged={(c) => {
+                setFolder(c?.id ?? ALL);
+                void reload(query);
+              }}
+            />
+          </div>
+        )}
         {quotes === null && !error && <p className="text-sm text-zinc-500">불러오는 중…</p>}
         {quotes?.length === 0 && (
           <p className="text-sm text-zinc-500">
@@ -99,7 +134,10 @@ export function QuoteHistory() {
             에서 견적서를 만들어 보세요.
           </p>
         )}
-        {quotes && quotes.length > 0 && (
+        {quotes && quotes.length > 0 && visible?.length === 0 && (
+          <p className="text-sm text-zinc-500">{folderName ? `'${folderName}' 폴더에 견적이 없습니다.` : "견적이 없습니다."}</p>
+        )}
+        {visible && visible.length > 0 && (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[60rem] text-sm">
               <thead>
@@ -116,7 +154,7 @@ export function QuoteHistory() {
                 </tr>
               </thead>
               <tbody>
-                {quotes.map((q) => (
+                {visible.map((q) => (
                   <tr key={q.id} className="border-b border-zinc-100 hover:bg-slate-50">
                     <td className="py-2.5 pr-3 font-medium">
                       <button type="button" className="text-blue-700 hover:underline" onClick={() => setOpenId(q.id)}>
@@ -126,7 +164,7 @@ export function QuoteHistory() {
                     </td>
                     <td className="py-2.5 pr-3">
                       {q.buyerCompany || "-"}
-                      {q.buyerCountry && <span className="block text-xs text-zinc-500">{q.buyerCountry}</span>}
+                      <CountryLabel quote={q} countries={countries} />
                     </td>
                     <td className="py-2.5 pr-3">
                       {q.productSummary}
@@ -179,6 +217,8 @@ export function QuoteHistory() {
       {openId && (
         <QuoteDetail
           id={openId}
+          countries={countries}
+          onMoved={() => void reload(query)}
           onClose={() => setOpenId(null)}
           onDeleted={() => {
             setOpenId(null);
@@ -190,7 +230,19 @@ export function QuoteHistory() {
   );
 }
 
-function QuoteDetail({ id, onClose, onDeleted }: { id: string; onClose: () => void; onDeleted: () => void }) {
+function QuoteDetail({
+  id,
+  countries,
+  onMoved,
+  onClose,
+  onDeleted,
+}: {
+  id: string;
+  countries: QuoteCountry[];
+  onMoved: () => void;
+  onClose: () => void;
+  onDeleted: () => void;
+}) {
   const [quote, setQuote] = useState<QuoteRecord | null>(null);
   const [templates, setTemplates] = useState<CostTemplate[] | null>(null);
   const [rateNow, setRateNow] = useState<number | null>(null);
@@ -284,6 +336,32 @@ function QuoteDetail({ id, onClose, onDeleted }: { id: string; onClose: () => vo
           <Info label="최종 수정" value={formatDateTime(quote.updatedAt)} />
           <Info label="금액 승인" value={quote.approvedAt ? formatDateTime(quote.approvedAt) : "-"} />
           <Info label="바이어" value={[snap.meta.buyerCompany, snap.meta.buyerContact, snap.meta.buyerCountry].filter(Boolean).join(" · ") || "-"} />
+          <div>
+            <dt className="text-xs text-zinc-500">나라 폴더</dt>
+            <dd className="mt-0.5">
+              <select
+                aria-label="나라 폴더"
+                className={`${inputClass} py-1`}
+                value={quote.countryId ?? ""}
+                onChange={async (e) => {
+                  const countryId = e.target.value || null;
+                  const res = await moveQuoteToCountry(id, countryId);
+                  if (!res.ok) return setError(res.message);
+                  setQuote({ ...quote, countryId });
+                  onMoved();
+                }}
+              >
+                <option value="">
+                  자동 ({matchCountry(quote.buyerCountry, countries)?.name ?? "미분류"})
+                </option>
+                {countries.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </dd>
+          </div>
           <Info label="인코텀즈" value={snap.meta.incoterms || incoterms || "-"} />
           <Info label="견적 통화 · 환율" value={`${snap.quoteCurrency} · 1 USD = ${snap.krwPerUsd.toLocaleString()} KRW`} />
           <Info label="견적 총액" value={formatMoney(quote.total, quote.currency)} strong />
@@ -497,5 +575,19 @@ function ComparisonCard({
         <ChangeList changes={cmp.baseChanges.map(describeChange)} />
       </details>
     </div>
+  );
+}
+
+/** 목록의 바이어 국가 · 폴더 표시 */
+function CountryLabel({ quote, countries }: { quote: QuoteListItem; countries: QuoteCountry[] }) {
+  const f = folderOf(quote, countries);
+  const c = countries.find((x) => x.id === f);
+  if (!quote.buyerCountry && !c) return null;
+  return (
+    <span className="block text-xs text-zinc-500">
+      {c && flagOf(c.code) && <span className="mr-0.5">{flagOf(c.code)}</span>}
+      {quote.buyerCountry || c?.name}
+      {quote.countryId && c && <span className="ml-1 text-blue-700">· {c.name} 폴더 (직접 지정)</span>}
+    </span>
   );
 }

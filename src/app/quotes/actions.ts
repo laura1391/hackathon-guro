@@ -2,6 +2,8 @@
 
 import { z } from "zod";
 import { QuoteSnapshotSchema, type QuoteListItem, type QuoteRecord, type QuoteSnapshot } from "@/lib/quote/history";
+import type { QuoteCountry } from "@/lib/quote/countries";
+import { createCountry, deleteCountry, listCountries, setQuoteCountry, updateCountry } from "@/lib/quote/country-store";
 import { deleteQuote, getQuote, getQuotePdf, listQuotes, QuoteConflictError, QuoteError, saveQuote } from "@/lib/quote/quotes";
 
 type Result<T> = { ok: true; data: T } | { ok: false; message: string; conflict?: boolean };
@@ -69,6 +71,52 @@ export async function storeQuote(
 export async function removeQuote(id: string): Promise<Result<null>> {
   return run(async () => {
     await deleteQuote(z.string().min(1).parse(id));
+    return null;
+  });
+}
+
+/* 나라별 폴더 */
+
+const CountryInput = z.object({
+  name: z.string().trim().min(1, "나라 이름을 입력하세요.").max(40),
+  code: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .regex(/^([A-Z]{2})?$/, "국가 코드는 영문 2자리(예: VN)로 입력하세요."),
+  aliases: z.array(z.string().trim().min(1).max(60)).max(20),
+});
+
+function parseCountry(input: unknown) {
+  const r = CountryInput.safeParse(input);
+  if (!r.success) throw new QuoteError(r.error.issues[0]?.message ?? "입력값을 확인하세요.");
+  return r.data;
+}
+
+export async function fetchCountries(): Promise<Result<QuoteCountry[]>> {
+  return run(() => listCountries());
+}
+
+export async function addCountry(input: Omit<QuoteCountry, "id">): Promise<Result<QuoteCountry>> {
+  return run(() => createCountry(parseCountry(input)));
+}
+
+export async function editCountry(id: string, input: Omit<QuoteCountry, "id">): Promise<Result<QuoteCountry>> {
+  return run(() => updateCountry(z.string().min(1).parse(id), parseCountry(input)));
+}
+
+/** 폴더만 지운다. 안의 견적은 지워지지 않고 바이어 국가로 다시 분류된다 */
+export async function removeCountry(id: string): Promise<Result<null>> {
+  return run(async () => {
+    await deleteCountry(z.string().min(1).parse(id));
+    return null;
+  });
+}
+
+/** 견적을 특정 나라 폴더로 옮긴다 (null이면 바이어 국가로 자동 분류) */
+export async function moveQuoteToCountry(quoteId: string, countryId: string | null): Promise<Result<null>> {
+  return run(async () => {
+    await setQuoteCountry(z.string().min(1).parse(quoteId), z.string().min(1).nullable().parse(countryId));
     return null;
   });
 }

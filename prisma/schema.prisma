@@ -79,16 +79,16 @@ model CostTemplateRevision {
 
 /// 견적 이력 (spec 7) — 작성 당시의 원가·환율·단가를 스냅샷으로 그대로 보존한다
 model Quote {
-  id             String    @id @default(cuid())
-  quoteNo        String    @unique
-  buyerCompany   String    @default("")
-  buyerCountry   String    @default("")
+  id             String        @id @default(cuid())
+  quoteNo        String        @unique
+  buyerCompany   String        @default("")
+  buyerCountry   String        @default("")
   /// 목록 표시용 제품 요약 (예: "Pad-mounted Transformer 300 kVA × 10")
   productSummary String
   totalQuantity  Int
   /// 견적 통화 USD | KRW
   currency       String
-  incoterms      String    @default("")
+  incoterms      String        @default("")
   krwPerUsd      Float
   total          Float
   totalCostKrw   Float
@@ -96,13 +96,30 @@ model Quote {
   approvedAt     DateTime?
   /// 복사해서 만든 견적이면 원본 id
   copiedFromId   String?
-  createdAt      DateTime  @default(now())
-  updatedAt      DateTime  @updatedAt
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
   /// 견적 전체 스냅샷: 문의, 사양, 원가 시트(적용 원가), 사용한 기준 원가표, 견적서 정보 등
   snapshot       Json
   /// 고객 발송용 견적서 PDF
   customerPdf    Bytes?
+  /// 사용자가 직접 지정한 나라 폴더. 비어 있으면 바이어 국가(buyerCountry)로 자동 분류
+  countryId      String?
+  country        QuoteCountry? @relation(fields: [countryId], references: [id], onDelete: SetNull)
 
   @@index([createdAt])
   @@index([buyerCompany])
+}
+
+/// 견적 이력 나라별 폴더. 바이어 국가가 이름·별칭 중 하나와 같으면 자동으로 이 폴더에 분류된다
+model QuoteCountry {
+  id        String   @id @default(cuid())
+  /// 표시 이름 (예: 필리핀)
+  name      String   @unique
+  /// ISO 3166-1 alpha-2 국가 코드 (국기 표시용, 예: PH). 없으면 빈 값
+  code      String   @default("")
+  /// 자동 분류에 쓰는 다른 이름 (예: Philippines, PH, Republic of the Philippines)
+  aliases   String[]
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  quotes    Quote[]
 }

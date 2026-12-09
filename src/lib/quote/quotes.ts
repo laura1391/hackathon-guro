@@ -23,6 +23,7 @@ const listSelect = {
   marginPct: true,
   approvedAt: true,
   copiedFromId: true,
+  countryId: true,
   createdAt: true,
   updatedAt: true,
 } as const;
@@ -32,7 +33,7 @@ type ListRow = {
     ? Date | null
     : K extends "createdAt" | "updatedAt"
       ? Date
-      : K extends "copiedFromId"
+      : K extends "copiedFromId" | "countryId"
         ? string | null
         : K extends "totalQuantity" | "krwPerUsd" | "total" | "totalCostKrw" | "marginPct"
           ? number
