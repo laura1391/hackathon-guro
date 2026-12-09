@@ -9,6 +9,7 @@ export function EmailStep({
   inquiry,
   spec,
   email,
+  isDemo,
   onEmailChange,
   onBack,
   onNext,
@@ -16,6 +17,7 @@ export function EmailStep({
   inquiry: string;
   spec: RfqAnalysis;
   email: ReplyEmail | null;
+  isDemo: boolean;
   onEmailChange: (email: ReplyEmail) => void;
   onBack: () => void;
   onNext: () => void;
@@ -45,7 +47,7 @@ export function EmailStep({
   return (
     <div className="space-y-6">
       <Card
-        title={isFollowUp ? "3. 영문 추가 문의 이메일" : "3. 영문 회신 이메일"}
+        title={isFollowUp ? "2. 영문 추가 문의 이메일" : "2. 영문 회신 이메일"}
         description={
           isFollowUp
             ? `확인이 필요한 ${openItems.length}개 항목을 바이어에게 묻는 이메일을 만듭니다.`
@@ -53,6 +55,7 @@ export function EmailStep({
         }
         actions={
           <>
+            {isDemo && email && <Badge tone="info">예시 결과</Badge>}
             {isFollowUp ? (
               <Badge tone="missing">확인 필요 {openItems.length}건</Badge>
             ) : (
@@ -69,7 +72,7 @@ export function EmailStep({
         {!email ? (
           <div className="flex flex-col items-start gap-3">
             <p className="text-sm text-zinc-600 dark:text-zinc-400">
-              2단계에서 검토·수정한 사양을 기준으로 이메일을 작성합니다.
+              1단계에서 검토·수정한 사양을 기준으로 이메일을 작성합니다.
             </p>
             <Button variant="primary" onClick={generate} disabled={pending}>
               {pending ? "AI가 이메일을 작성 중입니다…" : "AI로 이메일 생성"}

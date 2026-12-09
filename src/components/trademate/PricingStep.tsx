@@ -42,7 +42,7 @@ export function PricingStep({
   return (
     <div className="space-y-6">
       <Card
-        title="5. 견적 단가 · 마진 산출"
+        title="4. 견적 단가 · 마진 산출"
         description="마진율은 판매가 기준입니다: 견적 단가 = 총원가 ÷ (1 − 마진율). USD 단가는 1달러 단위로 올림합니다."
         actions={
           <label className="flex items-center gap-2 text-xs text-zinc-500">
@@ -146,7 +146,7 @@ export function PricingStep({
                         {calc.marginPct < 0 ? "⚠ 견적 단가가 원가보다 낮습니다." : `⚠ 마진율이 ${LOW_MARGIN_PCT}% 미만입니다.`}
                       </Notice>
                     )}
-                    {calc.unitCostKrw === 0 && <Notice>원가가 0원입니다. 4단계에서 원가 항목을 입력하세요.</Notice>}
+                    {calc.unitCostKrw === 0 && <Notice>원가가 0원입니다. 3단계에서 원가 항목을 입력하세요.</Notice>}
                   </div>
                 </div>
               </div>

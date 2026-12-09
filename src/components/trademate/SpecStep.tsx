@@ -10,7 +10,7 @@ import {
   type RfqAnalysis,
   type SpecField,
 } from "@/lib/rfq/schema";
-import { Badge, Button, Card, inputClass } from "./ui";
+import { Badge, Button, Card, inputClass, Notice } from "./ui";
 
 /** 값을 수정하면 사용자가 확인한 것으로 보고 상태를 갱신 */
 function editField(value: string): SpecField {
@@ -26,11 +26,13 @@ const STATUS_BADGE = {
 
 export function SpecStep({
   spec,
+  isDemo,
   onChange,
   onNext,
   onSkipEmail,
 }: {
   spec: RfqAnalysis;
+  isDemo: boolean;
   onChange: (spec: RfqAnalysis) => void;
   onNext: () => void;
   onSkipEmail: () => void;
@@ -55,7 +57,17 @@ export function SpecStep({
 
   return (
     <div className="space-y-6">
-      <Card title="2. AI 분석 결과" description="AI가 추출한 내용은 직접 수정할 수 있습니다.">
+      {isDemo && (
+        <Notice>
+          왼쪽 예시 문의를 AI로 분석한 결과(미리 저장된 예시)입니다. 문의 내용을 바꾸고 &lsquo;AI 분석하기&rsquo;를 누르면 새로
+          분석합니다.
+        </Notice>
+      )}
+      <Card
+        title="AI 분석 결과"
+        description="AI가 추출한 내용은 직접 수정할 수 있습니다."
+        actions={isDemo ? <Badge tone="info">예시 결과</Badge> : undefined}
+      >
         <p className="text-sm leading-relaxed">{spec.summary_ko}</p>
         <div className="mt-4 grid gap-3 sm:grid-cols-4">
           {(

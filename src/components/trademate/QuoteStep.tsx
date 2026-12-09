@@ -120,8 +120,8 @@ export function QuoteStep({
   return (
     <div className="space-y-6">
       <Card
-        title="6. 영문 견적서 PDF"
-        description="견적서에 들어갈 정보를 확인하고 PDF를 다운로드하세요. 단가는 5단계에서 승인한 금액입니다."
+        title="5. 영문 견적서 PDF"
+        description="견적서에 들어갈 정보를 확인하고 PDF를 다운로드하세요. 단가는 4단계에서 승인한 금액입니다."
         actions={
           <Button variant="primary" onClick={download} disabled={busy}>
             {busy ? "PDF 생성 중…" : "PDF 다운로드"}

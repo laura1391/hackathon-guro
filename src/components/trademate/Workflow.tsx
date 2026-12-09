@@ -5,6 +5,7 @@ import type { ReplyEmail, RfqAnalysis } from "@/lib/rfq/schema";
 import type { CostSheet } from "@/lib/quote/types";
 import type { QuoteMeta } from "@/lib/quote/pdf";
 import { createInitialSheets } from "./sheets";
+import { DEMO_ANALYSIS, DEMO_EMAIL, DEMO_INQUIRY } from "./demo";
 import { InquiryStep } from "./InquiryStep";
 import { SpecStep } from "./SpecStep";
 import { EmailStep } from "./EmailStep";
@@ -12,18 +13,13 @@ import { CostStep } from "./CostStep";
 import { PricingStep } from "./PricingStep";
 import { QuoteStep, createInitialMeta } from "./QuoteStep";
 
-const STEPS = [
-  "문의 입력",
-  "사양 확인",
-  "회신 이메일",
-  "원가 계산",
-  "단가 · 승인",
-  "견적서 PDF",
-] as const;
+const STEPS = ["문의 입력 · AI 분석", "회신 이메일", "원가 계산", "단가 · 승인", "견적서 PDF"] as const;
 
 export type WorkflowState = {
   inquiry: string;
   spec: RfqAnalysis | null;
+  /** 화면의 분석 결과가 미리 저장된 예시인지 (실제 AI 분석을 돌리면 false) */
+  isDemo: boolean;
   email: ReplyEmail | null;
   sheets: CostSheet[] | null;
   krwPerUsd: number;
@@ -31,14 +27,24 @@ export type WorkflowState = {
   meta: QuoteMeta | null;
 };
 
-const initialState: WorkflowState = {
+const emptyState: WorkflowState = {
   inquiry: "",
   spec: null,
+  isDemo: false,
   email: null,
   sheets: null,
   krwPerUsd: 1400,
   approved: false,
   meta: null,
+};
+
+/** 첫 화면: spec 예시 문의와 그 분석 결과를 미리 띄워 둔다 */
+const initialState: WorkflowState = {
+  ...emptyState,
+  inquiry: DEMO_INQUIRY,
+  spec: DEMO_ANALYSIS,
+  isDemo: true,
+  email: DEMO_EMAIL,
 };
 
 export function Workflow() {
@@ -47,17 +53,16 @@ export function Workflow() {
 
   const update = (patch: Partial<WorkflowState>) => setState((s) => ({ ...s, ...patch }));
 
-  /** 각 단계에 들어갈 수 있는지 */
   const hasSpec = state.spec !== null;
-  const reachable = [true, hasSpec, hasSpec, hasSpec, hasSpec, state.approved];
+  const reachable = [true, hasSpec, hasSpec, hasSpec, state.approved];
 
   function goTo(next: number) {
     if (!reachable[next]) return;
     // 원가 단계에 처음 들어갈 때 사양에 맞는 원가표를 불러온다
-    if (next >= 3 && state.spec && state.sheets === null) {
+    if (next >= 2 && state.spec && state.sheets === null) {
       update({ sheets: createInitialSheets(state.spec) });
     }
-    if (next === 5 && state.spec && state.sheets && state.meta === null) {
+    if (next === 4 && state.spec && state.meta === null) {
       update({ meta: createInitialMeta(state.spec) });
     }
     setStep(next);
@@ -70,12 +75,11 @@ export function Workflow() {
         <ol className="flex flex-wrap gap-2">
           {STEPS.map((label, i) => {
             const active = i === step;
-            const enabled = reachable[i];
             return (
               <li key={label}>
                 <button
                   type="button"
-                  disabled={!enabled}
+                  disabled={!reachable[i]}
                   onClick={() => goTo(i)}
                   aria-current={active ? "step" : undefined}
                   className={`flex items-center gap-2 rounded-full border px-3 py-1.5 text-sm transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
@@ -94,48 +98,58 @@ export function Workflow() {
       </nav>
 
       {step === 0 && (
-        <InquiryStep
-          inquiry={state.inquiry}
-          onInquiryChange={(inquiry) => update({ inquiry })}
-          onAnalyzed={(spec) => {
-            // 새 분석 결과가 나오면 이후 단계는 모두 초기화
-            setState((s) => ({ ...initialState, krwPerUsd: s.krwPerUsd, inquiry: s.inquiry, spec }));
-            setStep(1);
-          }}
-        />
+        <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+          <div className="lg:sticky lg:top-6 lg:self-start">
+            <InquiryStep
+              inquiry={state.inquiry}
+              onInquiryChange={(inquiry) => update({ inquiry })}
+              onAnalyzed={(spec) => {
+                // 새 분석 결과가 나오면 이후 단계는 모두 초기화
+                setState((s) => ({ ...emptyState, krwPerUsd: s.krwPerUsd, inquiry: s.inquiry, spec }));
+              }}
+            />
+          </div>
+          <div>
+            {state.spec ? (
+              <SpecStep
+                spec={state.spec}
+                isDemo={state.isDemo}
+                onChange={(spec) => update({ spec, approved: false })}
+                onNext={() => goTo(1)}
+                onSkipEmail={() => goTo(2)}
+              />
+            ) : (
+              <div className="flex min-h-64 items-center justify-center rounded-lg border border-dashed border-zinc-300 p-8 text-center text-sm text-zinc-500 dark:border-zinc-700">
+                문의 내용을 입력하고 &lsquo;AI 분석하기&rsquo;를 누르면 분석 결과가 여기에 표시됩니다.
+              </div>
+            )}
+          </div>
+        </div>
       )}
 
       {step === 1 && state.spec && (
-        <SpecStep
-          spec={state.spec}
-          onChange={(spec) => update({ spec, approved: false })}
-          onNext={() => goTo(2)}
-          onSkipEmail={() => goTo(3)}
-        />
-      )}
-
-      {step === 2 && state.spec && (
         <EmailStep
           inquiry={state.inquiry}
           spec={state.spec}
           email={state.email}
+          isDemo={state.isDemo}
           onEmailChange={(email) => update({ email })}
+          onBack={() => goTo(0)}
+          onNext={() => goTo(2)}
+        />
+      )}
+
+      {step === 2 && state.spec && state.sheets && (
+        <CostStep
+          spec={state.spec}
+          sheets={state.sheets}
+          onSheetsChange={(sheets) => update({ sheets, approved: false })}
           onBack={() => goTo(1)}
           onNext={() => goTo(3)}
         />
       )}
 
       {step === 3 && state.spec && state.sheets && (
-        <CostStep
-          spec={state.spec}
-          sheets={state.sheets}
-          onSheetsChange={(sheets) => update({ sheets, approved: false })}
-          onBack={() => goTo(2)}
-          onNext={() => goTo(4)}
-        />
-      )}
-
-      {step === 4 && state.spec && state.sheets && (
         <PricingStep
           spec={state.spec}
           sheets={state.sheets}
@@ -144,19 +158,19 @@ export function Workflow() {
           onSheetsChange={(sheets) => update({ sheets })}
           onRateChange={(krwPerUsd) => update({ krwPerUsd })}
           onApprovedChange={(approved) => update({ approved })}
-          onBack={() => goTo(3)}
-          onNext={() => goTo(5)}
+          onBack={() => goTo(2)}
+          onNext={() => goTo(4)}
         />
       )}
 
-      {step === 5 && state.spec && state.sheets && state.meta && (
+      {step === 4 && state.spec && state.sheets && state.meta && (
         <QuoteStep
           spec={state.spec}
           sheets={state.sheets}
           krwPerUsd={state.krwPerUsd}
           meta={state.meta}
           onMetaChange={(meta) => update({ meta })}
-          onBack={() => goTo(4)}
+          onBack={() => goTo(3)}
         />
       )}
     </div>

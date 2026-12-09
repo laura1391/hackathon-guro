@@ -115,7 +115,7 @@ function ProductCostCard({
 
   return (
     <Card
-      title={`4. 원가 계산${total > 1 ? ` — 제품 ${index + 1}` : ""}`}
+      title={`3. 원가 계산${total > 1 ? ` — 제품 ${index + 1}` : ""}`}
       description={specSummary || "사양 정보 없음"}
     >
       {/* 기능 5. 제품별 기존 원가표 불러오기 */}

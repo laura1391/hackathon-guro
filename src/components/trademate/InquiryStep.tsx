@@ -31,12 +31,14 @@ export function InquiryStep({
     <Card
       title="1. 바이어 문의 입력"
       description="해외 바이어의 이메일 본문이나 RFQ 내용을 붙여넣으세요. (PDF · Excel 업로드는 추후 지원 예정)"
-      actions={SAMPLE_INQUIRIES.map((sample) => (
-        <Button key={sample.label} size="sm" variant="ghost" onClick={() => onInquiryChange(sample.text)}>
-          {sample.label}
-        </Button>
-      ))}
     >
+      <div className="mb-2 flex flex-wrap gap-1">
+        {SAMPLE_INQUIRIES.map((sample) => (
+          <Button key={sample.label} size="sm" variant="ghost" onClick={() => onInquiryChange(sample.text)}>
+            {sample.label}
+          </Button>
+        ))}
+      </div>
       <textarea
         aria-label="바이어 문의 내용"
         value={inquiry}
