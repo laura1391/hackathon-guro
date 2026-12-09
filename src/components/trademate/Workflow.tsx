@@ -1,8 +1,9 @@
 "use client";
 
 import { useState } from "react";
+import { fetchTemplates } from "@/app/cost-tables/actions";
 import type { ReplyEmail, RfqAnalysis } from "@/lib/rfq/schema";
-import type { CostSheet } from "@/lib/quote/types";
+import type { CostSheet, CostTemplate } from "@/lib/quote/types";
 import type { QuoteMeta } from "@/lib/quote/pdf";
 import { createInitialSheets } from "./sheets";
 import { DEMO_ANALYSIS, DEMO_EMAIL, DEMO_INQUIRY } from "@/lib/rfq/demo";
@@ -24,6 +25,8 @@ export type WorkflowState = {
   /** 이메일이 AI 대신 저장된 예시/템플릿으로 만들어졌는지 */
   emailIsDemo: boolean;
   sheets: CostSheet[] | null;
+  /** DB에서 불러온 기준 원가표 목록 */
+  templates: CostTemplate[] | null;
   krwPerUsd: number;
   approved: boolean;
   meta: QuoteMeta | null;
@@ -36,6 +39,7 @@ const emptyState: WorkflowState = {
   email: null,
   emailIsDemo: false,
   sheets: null,
+  templates: null,
   krwPerUsd: 1400,
   approved: false,
   meta: null,
@@ -54,17 +58,25 @@ const initialState: WorkflowState = {
 export function Workflow() {
   const [state, setState] = useState<WorkflowState>(initialState);
   const [step, setStep] = useState(0);
+  const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const update = (patch: Partial<WorkflowState>) => setState((s) => ({ ...s, ...patch }));
 
   const hasSpec = state.spec !== null;
   const reachable = [true, hasSpec, hasSpec, hasSpec, state.approved];
 
-  function goTo(next: number) {
-    if (!reachable[next]) return;
-    // 원가 단계에 처음 들어갈 때 사양에 맞는 원가표를 불러온다
+  async function goTo(next: number) {
+    if (!reachable[next] || loading) return;
+    // 원가 단계에 처음 들어갈 때 DB의 기준 원가표를 읽어 사양에 맞는 원가표를 불러온다 (spec 4-3)
     if (next >= 2 && state.spec && state.sheets === null) {
-      update({ sheets: createInitialSheets(state.spec) });
+      setLoading(true);
+      setLoadError(null);
+      const res = await fetchTemplates();
+      setLoading(false);
+      const templates = res.ok ? res.data : [];
+      if (!res.ok) setLoadError(res.message);
+      update({ templates, sheets: createInitialSheets(state.spec, templates) });
     }
     if (next === 4 && state.spec && state.meta === null) {
       update({ meta: createInitialMeta(state.spec) });
@@ -99,6 +111,12 @@ export function Workflow() {
             );
           })}
         </ol>
+        {loading && <p className="mt-3 text-sm text-zinc-500">저장된 원가표를 불러오는 중…</p>}
+        {loadError && (
+          <p className="mt-3 text-sm text-red-600">
+            원가표를 불러오지 못했습니다: {loadError} — 원가 항목을 직접 입력하거나 페이지를 새로고침하세요.
+          </p>
+        )}
       </nav>
 
       {step === 0 && (
@@ -149,7 +167,9 @@ export function Workflow() {
         <CostStep
           spec={state.spec}
           sheets={state.sheets}
+          templates={state.templates ?? []}
           onSheetsChange={(sheets) => update({ sheets, approved: false })}
+          onTemplatesChange={(templates) => update({ templates })}
           onBack={() => goTo(1)}
           onNext={() => goTo(3)}
         />

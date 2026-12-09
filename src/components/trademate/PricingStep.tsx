@@ -1,9 +1,9 @@
 "use client";
 
 import type { RfqAnalysis } from "@/lib/rfq/schema";
-import { calcQuote, formatKrw, formatUsd } from "@/lib/quote/calc";
-import { COST_CATEGORIES, type CostSheet } from "@/lib/quote/types";
-import { Badge, Button, Card, inputClass, Notice, NumberInput } from "./ui";
+import { calcQuote, formatKrw, formatMoney, formatUsd } from "@/lib/quote/calc";
+import { COST_CATEGORIES, PRICING_METHODS, type CostSheet, type PricingMethod } from "@/lib/quote/types";
+import { Badge, Button, Card, inputClass, Notice, NumberInput } from "@/components/ui";
 
 const LOW_MARGIN_PCT = 10;
 
@@ -43,7 +43,7 @@ export function PricingStep({
     <div className="space-y-6">
       <Card
         title="4. 견적 단가 · 마진 산출"
-        description="마진율은 판매가 기준입니다: 견적 단가 = 총원가 ÷ (1 − 마진율). USD 단가는 1달러 단위로 올림합니다."
+        description="제품별로 Gross Margin(판매가 기준) 또는 Markup(원가 기준)을 선택하세요. USD 단가는 1달러 단위로 올림하며, 총 견적금액 = 견적 단가 × 수량입니다."
         actions={
           <label className="flex items-center gap-2 text-xs text-zinc-500">
             환율 (원/USD)
@@ -76,31 +76,64 @@ export function PricingStep({
                 </div>
 
                 <div className="grid gap-6 md:grid-cols-2">
-                  <dl className="space-y-1 text-sm">
-                    {COST_CATEGORIES.filter((c) => calc.byCategory[c.key] > 0).map((c) => (
-                      <div key={c.key} className="flex justify-between">
-                        <dt className="text-zinc-500">{c.label}</dt>
-                        <dd className="tabular-nums">{formatKrw(calc.byCategory[c.key])}</dd>
-                      </div>
-                    ))}
-                    <div className="flex justify-between border-t border-zinc-200 pt-1 font-semibold dark:border-zinc-800">
-                      <dt>1대당 총원가</dt>
-                      <dd className="tabular-nums">{formatKrw(calc.unitCostKrw)}</dd>
-                    </div>
-                  </dl>
+                  <table className="w-full self-start text-sm">
+                    <thead>
+                      <tr className="text-xs text-zinc-500">
+                        <th className="pb-1 text-left font-normal">원가 항목 ({calc.currency})</th>
+                        <th className="pb-1 text-right font-normal">1대당</th>
+                        <th className="pb-1 text-right font-normal">주문 전체</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {COST_CATEGORIES.filter((c) => calc.order[c.key] > 0).map((c) => (
+                        <tr key={c.key}>
+                          <td className="py-0.5 text-zinc-500">{c.label}</td>
+                          <td className="py-0.5 text-right tabular-nums">{formatMoney(calc.perUnit[c.key], calc.currency)}</td>
+                          <td className="py-0.5 text-right tabular-nums">{formatMoney(calc.order[c.key], calc.currency)}</td>
+                        </tr>
+                      ))}
+                      <tr className="border-t border-zinc-200 font-semibold dark:border-zinc-800">
+                        <td className="pt-1">총원가</td>
+                        <td className="pt-1 text-right tabular-nums">{formatMoney(calc.unitCost, calc.currency)}</td>
+                        <td className="pt-1 text-right tabular-nums">{formatMoney(calc.orderCost, calc.currency)}</td>
+                      </tr>
+                      {calc.currency !== "KRW" && (
+                        <tr className="text-xs text-zinc-500">
+                          <td>원화 환산</td>
+                          <td className="text-right tabular-nums">{formatKrw(calc.unitCostKrw)}</td>
+                          <td className="text-right tabular-nums">{formatKrw(calc.totalCostKrw)}</td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
 
                   <div className="space-y-3">
                     <div className="grid grid-cols-2 gap-3">
+                      <label className="col-span-2 text-xs text-zinc-500">
+                        가격 산정 방식
+                        <select
+                          value={sheet.pricingMethod}
+                          disabled={approved || calc.isOverridden}
+                          onChange={(e) => updateSheet(index, { pricingMethod: e.target.value as PricingMethod })}
+                          className={`${inputClass} mt-1`}
+                        >
+                          {PRICING_METHODS.map((m) => (
+                            <option key={m.key} value={m.key}>
+                              {m.label} — {m.formula}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
                       <label className="text-xs text-zinc-500">
-                        목표 마진율 (%)
+                        {sheet.pricingMethod === "margin" ? "목표 마진율 (%)" : "가산율 (%)"}
                         <NumberInput
                           className="mt-1"
                           min={0}
-                          max={95}
+                          max={sheet.pricingMethod === "margin" ? 95 : 1000}
                           step="0.5"
-                          value={sheet.marginPct}
+                          value={sheet.pricingPct}
                           disabled={approved || calc.isOverridden}
-                          onValueChange={(marginPct) => updateSheet(index, { marginPct })}
+                          onValueChange={(pricingPct) => updateSheet(index, { pricingPct })}
                         />
                       </label>
                       <label className="text-xs text-zinc-500">
@@ -133,11 +166,17 @@ export function PricingStep({
                       <div className="flex justify-between text-zinc-600 dark:text-zinc-400">
                         <dt>1대당 마진</dt>
                         <dd className="tabular-nums">
-                          {formatKrw(calc.marginKrwPerUnit)} ({calc.marginPct.toFixed(1)}%)
+                          {formatKrw(calc.marginKrwPerUnit)}
+                        </dd>
+                      </div>
+                      <div className="flex justify-between text-zinc-600 dark:text-zinc-400">
+                        <dt>마진율 / 가산율</dt>
+                        <dd className="tabular-nums">
+                          {calc.marginPct.toFixed(1)}% / {calc.markupPct.toFixed(1)}%
                         </dd>
                       </div>
                       <div className="flex justify-between border-t border-blue-200 pt-1 font-semibold dark:border-blue-900">
-                        <dt>금액 합계</dt>
+                        <dt>총 견적금액 (단가 × {sheet.quantity.toLocaleString()}대)</dt>
                         <dd className="tabular-nums">{formatUsd(calc.totalUsd)}</dd>
                       </div>
                     </dl>

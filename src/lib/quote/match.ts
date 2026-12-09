@@ -1,9 +1,8 @@
 import type { ProductSpec } from "@/lib/rfq/schema";
-import { COST_TABLES } from "./cost-tables";
-import type { CostTable } from "./types";
+import type { CostTemplate } from "./types";
 
 export type TableMatch = {
-  table: CostTable;
+  table: CostTemplate;
   score: number;
   /** 일치/불일치 근거 (화면 표시용) */
   reasons: { ok: boolean; text: string }[];
@@ -26,7 +25,7 @@ export function parseQuantity(text: string | null): number | null {
   return m ? Number(m[0]) : null;
 }
 
-function productTypeOf(text: string | null): CostTable["productType"] | null {
+export function productTypeOf(text: string | null): CostTemplate["productType"] | null {
   if (!text) return null;
   const t = text.toLowerCase();
   if (t.includes("pad")) return "pad-mounted";
@@ -35,14 +34,14 @@ function productTypeOf(text: string | null): CostTable["productType"] | null {
   return null;
 }
 
-function phaseOf(text: string | null): 1 | 3 | null {
+export function phaseOf(text: string | null): 1 | 3 | null {
   if (!text) return null;
   if (/\bthree\b|\b3\s*-?\s*(phase|ph\b|φ)|3상/i.test(text)) return 3;
   if (/\bsingle\b|\b1\s*-?\s*(phase|ph\b|φ)|단상/i.test(text)) return 1;
   return null;
 }
 
-function windingOf(text: string | null): CostTable["windingMaterial"] | null {
+export function windingOf(text: string | null): CostTemplate["windingMaterial"] | null {
   if (!text) return null;
   const cu = /copper|\bcu\b|동/i.test(text);
   const al = /alumin|\bal\b|알루미늄/i.test(text);
@@ -51,7 +50,7 @@ function windingOf(text: string | null): CostTable["windingMaterial"] | null {
   return null;
 }
 
-function loopRadialOf(text: string | null): CostTable["loopRadial"] {
+export function loopRadialOf(text: string | null): CostTemplate["loopRadial"] {
   if (!text) return null;
   if (/loop/i.test(text)) return "loop";
   if (/radial/i.test(text)) return "radial";
@@ -60,15 +59,15 @@ function loopRadialOf(text: string | null): CostTable["loopRadial"] {
 
 const WINDING_LABEL = { copper: "동", aluminum: "알루미늄" } as const;
 
-/** 추출된 사양과 기존 원가표를 비교해 유사한 순으로 정렬 */
-export function rankCostTables(product: ProductSpec): TableMatch[] {
+/** 추출된 사양과 저장된 기준 원가표를 비교해 유사한 순으로 정렬 (spec 4-3) */
+export function rankCostTables(product: ProductSpec, templates: CostTemplate[]): TableMatch[] {
   const type = productTypeOf(product.product_type.value ?? product.product_name);
   const kva = parseKva(product.capacity.value);
   const phase = phaseOf(product.phase.value);
   const winding = windingOf(product.winding_material.value);
   const loopRadial = loopRadialOf(product.loop_radial.value);
 
-  return COST_TABLES.map((table) => {
+  return templates.map((table) => {
     let score = 0;
     const reasons: TableMatch["reasons"] = [];
 

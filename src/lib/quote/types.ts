@@ -1,18 +1,30 @@
+/** 원가 항목 (spec 4-2, 5-1) */
 export const COST_CATEGORIES = [
-  { key: "material", label: "자재비 (BOM)" },
-  { key: "winding", label: "권선 외주비" },
-  { key: "labor", label: "조립 · 시험비" },
-  { key: "packing", label: "포장비" },
-  { key: "logistics", label: "물류비" },
-  { key: "other", label: "기타" },
+  { key: "material", label: "BOM 자재비", hint: "철심, 권선, 절연재, 오일, 탱크 등" },
+  { key: "winding", label: "권선 외주비", hint: "권선 외주업체 작업 비용" },
+  { key: "packing", label: "포장비", hint: "목재 포장, 수출 포장 등" },
+  { key: "logistics", label: "물류비", hint: "국내 운송 및 국제 운송 비용" },
+  { key: "other", label: "기타 비용", hint: "검사비, 부대 비용 등" },
 ] as const;
 
 export type CostCategory = (typeof COST_CATEGORIES)[number]["key"];
+export const COST_CATEGORY_KEYS = COST_CATEGORIES.map((c) => c.key) as [CostCategory, ...CostCategory[]];
+
+export const CURRENCIES = ["KRW", "USD"] as const;
+export type Currency = (typeof CURRENCIES)[number];
+
+export const PRODUCT_TYPES = [
+  { key: "pad-mounted", label: "Pad-mounted Transformer" },
+  { key: "pole-mounted", label: "Pole-mounted Transformer" },
+  { key: "control", label: "Control Transformer" },
+  { key: "other", label: "기타" },
+] as const;
+export type ProductType = (typeof PRODUCT_TYPES)[number]["key"];
 
 /**
- * 원가 항목 한 줄. 금액 단위는 KRW.
+ * 원가 항목 한 줄. 금액은 원가표/시트의 통화 기준.
  * basis = "unit" : 제품 1대당 금액 (qty × unitCost 가 1대 원가)
- * basis = "order": 주문 전체에 한 번 드는 금액 (주문 수량으로 나눠 1대 원가에 반영)
+ * basis = "order": 선적 건당 금액 (주문 수량으로 나눠 1대 원가에 반영)
  */
 export type CostLine = {
   id: string;
@@ -25,28 +37,83 @@ export type CostLine = {
   basis: "unit" | "order";
 };
 
-/** 제품별 기존 원가표 */
-export type CostTable = {
+/** 제품·사양별 기준 원가표 (DB의 CostTemplate을 화면용으로 직렬화한 것) */
+export type CostTemplate = {
   id: string;
   name: string;
-  productType: "pad-mounted" | "pole-mounted" | "control";
+  productType: ProductType;
   capacityKva: number;
-  phase: 1 | 3;
+  phase: number;
   primaryVoltage: string;
   secondaryVoltage: string;
   windingMaterial: "copper" | "aluminum";
   cooling: string;
   loopRadial: "loop" | "radial" | null;
+  currency: Currency;
+  note: string;
+  copiedFromId: string | null;
+  createdAt: string;
   updatedAt: string;
   lines: CostLine[];
 };
 
-/** 견적 화면에서 제품 한 개에 대해 편집 중인 원가 시트 */
+/** 원가표 생성·수정 입력 */
+export type CostTemplateInput = Omit<CostTemplate, "id" | "createdAt" | "updatedAt" | "copiedFromId">;
+
+/** 저장된 원가표에서 편집 가능한 필드만 꺼낸다 */
+export function templateToInput(t: CostTemplate): CostTemplateInput {
+  return {
+    name: t.name,
+    productType: t.productType,
+    capacityKva: t.capacityKva,
+    phase: t.phase,
+    primaryVoltage: t.primaryVoltage,
+    secondaryVoltage: t.secondaryVoltage,
+    windingMaterial: t.windingMaterial,
+    cooling: t.cooling,
+    loopRadial: t.loopRadial,
+    currency: t.currency,
+    note: t.note,
+    lines: t.lines,
+  };
+}
+
+export type PricingMethod = "margin" | "markup";
+
+export const PRICING_METHODS = [
+  { key: "margin", label: "매출총이익률 (Gross Margin)", formula: "판매 단가 = 단위당 원가 ÷ (1 − 목표 마진율)" },
+  { key: "markup", label: "원가 가산율 (Markup)", formula: "판매 단가 = 단위당 원가 × (1 + 가산율)" },
+] as const;
+
+/** 견적 화면에서 제품 한 개에 대해 편집 중인 원가 시트 (기준 원가표와 별개 사본) */
 export type CostSheet = {
-  tableId: string | null;
+  /** 불러온 기준 원가표 id (없으면 직접 입력) */
+  templateId: string | null;
+  /** 불러올 당시 기준 원가표의 수정일 — 이후 기준이 바뀌었는지 확인용 */
+  templateUpdatedAt: string | null;
+  currency: Currency;
   quantity: number;
   lines: CostLine[];
-  marginPct: number;
-  /** 사용자가 최종 단가(USD)를 직접 정했을 때. null이면 마진율로 계산 */
+  pricingMethod: PricingMethod;
+  /** 목표 마진율(margin) 또는 가산율(markup), % */
+  pricingPct: number;
+  /** 사용자가 최종 단가(USD)를 직접 정했을 때. null이면 계산값 사용 */
   unitPriceUsdOverride: number | null;
+};
+
+/** 원가표 변경 이력 한 건 */
+export type TemplateChange = {
+  kind: "meta" | "added" | "removed" | "changed";
+  name: string;
+  field?: string;
+  before?: string | number | null;
+  after?: string | number | null;
+};
+
+export type TemplateRevision = {
+  id: string;
+  createdAt: string;
+  source: "create" | "edit" | "copy" | "quote" | "import";
+  note: string;
+  changes: TemplateChange[];
 };

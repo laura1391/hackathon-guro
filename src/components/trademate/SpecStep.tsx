@@ -10,7 +10,7 @@ import {
   type RfqAnalysis,
   type SpecField,
 } from "@/lib/rfq/schema";
-import { Badge, Button, Card, inputClass, Notice } from "./ui";
+import { Badge, Button, Card, inputClass, Notice } from "@/components/ui";
 
 /** 값을 수정하면 사용자가 확인한 것으로 보고 상태를 갱신 */
 function editField(value: string): SpecField {

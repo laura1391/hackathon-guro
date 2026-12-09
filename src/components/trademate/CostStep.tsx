@@ -1,24 +1,32 @@
 "use client";
 
-import { Fragment } from "react";
+import { useState, useTransition } from "react";
+import { approveTemplateUpdate, fetchTemplates, saveNewTemplate } from "@/app/cost-tables/actions";
 import type { ProductSpec, RfqAnalysis } from "@/lib/rfq/schema";
-import { getCostTable } from "@/lib/quote/cost-tables";
-import { calcQuote, formatKrw, incotermsNeedsFreight, lineAmount, linePerUnit } from "@/lib/quote/calc";
-import { rankCostTables } from "@/lib/quote/match";
-import { COST_CATEGORIES, type CostCategory, type CostLine, type CostSheet } from "@/lib/quote/types";
-import { linesFromTable, newLineId } from "./sheets";
-import { Badge, Button, Card, inputClass, Notice, NumberInput } from "./ui";
+import { incotermsNeedsFreight } from "@/lib/quote/calc";
+import { describeChange, diffLines } from "@/lib/quote/diff";
+import { loopRadialOf, parseKva, phaseOf, productTypeOf, rankCostTables, windingOf } from "@/lib/quote/match";
+import { templateToInput, type CostSheet, type CostTemplate, type CostTemplateInput } from "@/lib/quote/types";
+import { CostLinesTable } from "@/components/costs/CostLinesTable";
+import { ImportDialog } from "@/components/costs/ImportDialog";
+import { ChangeList, formatDateTime } from "@/components/costs/TemplateManager";
+import { Badge, Button, Card, ErrorMessage, inputClass, Modal, Notice, NumberInput } from "@/components/ui";
+import { sheetFromTemplate } from "./sheets";
 
 export function CostStep({
   spec,
   sheets,
+  templates,
   onSheetsChange,
+  onTemplatesChange,
   onBack,
   onNext,
 }: {
   spec: RfqAnalysis;
   sheets: CostSheet[];
+  templates: CostTemplate[];
   onSheetsChange: (sheets: CostSheet[]) => void;
+  onTemplatesChange: (templates: CostTemplate[]) => void;
   onBack: () => void;
   onNext: () => void;
 }) {
@@ -28,10 +36,17 @@ export function CostStep({
     onSheetsChange(sheets.map((s, i) => (i === index ? { ...s, ...patch } : s)));
   }
 
+  async function refreshTemplates(): Promise<CostTemplate[]> {
+    const res = await fetchTemplates();
+    if (res.ok) onTemplatesChange(res.data);
+    return res.ok ? res.data : templates;
+  }
+
   return (
     <div className="space-y-6">
       <Notice>
-        시연용 샘플 원가표(가상 데이터)를 사용 중입니다. 금액 단위는 원(KRW)이며, 모든 항목은 직접 수정할 수 있습니다.
+        견적에서 수정한 원가는 <strong>이 견적에만</strong> 적용되며 기준 원가표는 바뀌지 않습니다. 기준 원가표를 바꾸려면
+        &lsquo;기준 원가표 업데이트&rsquo;에서 변경 내용을 확인하고 승인하세요.
       </Notice>
 
       {spec.products.map((product, index) => {
@@ -44,8 +59,10 @@ export function CostStep({
             total={spec.products.length}
             product={product}
             sheet={sheet}
+            templates={templates}
             incoterms={incoterms}
             onChange={(patch) => updateSheet(index, patch)}
+            refreshTemplates={refreshTemplates}
           />
         );
       })}
@@ -65,23 +82,35 @@ function ProductCostCard({
   total,
   product,
   sheet,
+  templates,
   incoterms,
   onChange,
+  refreshTemplates,
 }: {
   index: number;
   total: number;
   product: ProductSpec;
   sheet: CostSheet;
+  templates: CostTemplate[];
   incoterms: string | null;
   onChange: (patch: Partial<CostSheet>) => void;
+  refreshTemplates: () => Promise<CostTemplate[]>;
 }) {
-  const ranked = rankCostTables(product);
-  const selected = ranked.find((m) => m.table.id === sheet.tableId);
-  const table = sheet.tableId ? getCostTable(sheet.tableId) : undefined;
-  const calc = calcQuote(sheet, 1); // 원가만 사용 (환율 무관)
-  const unpricedFreight = incotermsNeedsFreight(incoterms) && sheet.lines.some(
-    (l) => l.category === "logistics" && l.unitCost === 0,
-  );
+  const [showImport, setShowImport] = useState(false);
+  const [dialog, setDialog] = useState<"update" | "saveNew" | null>(null);
+  const [note, setNote] = useState("");
+  const [newName, setNewName] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [pending, startTransition] = useTransition();
+
+  const ranked = rankCostTables(product, templates);
+  const selected = ranked.find((m) => m.table.id === sheet.templateId);
+  const template = selected?.table;
+  const baseChanged = template && sheet.templateUpdatedAt && template.updatedAt !== sheet.templateUpdatedAt;
+  const changes = template ? diffLines(template.lines, sheet.lines) : [];
+  const unpricedFreight =
+    incotermsNeedsFreight(incoterms) && sheet.lines.some((l) => l.category === "logistics" && l.unitCost === 0);
 
   const specSummary = [
     product.product_type.value,
@@ -96,41 +125,84 @@ function ProductCostCard({
     .filter(Boolean)
     .join(" · ");
 
-  function updateLine(id: string, patch: Partial<CostLine>) {
-    onChange({ lines: sheet.lines.map((l) => (l.id === id ? { ...l, ...patch } : l)) });
+  function load(templateId: string | null) {
+    const t = templates.find((x) => x.id === templateId);
+    onChange(sheetFromTemplate(t, incoterms));
+    setNotice(null);
   }
 
-  function addLine(category: CostCategory) {
-    onChange({
-      lines: [
-        ...sheet.lines,
-        { id: newLineId(), category, name: "", spec: "", qty: 1, unit: "ea", unitCost: 0, basis: category === "logistics" ? "order" : "unit" },
-      ],
+  function approveUpdate() {
+    if (!template) return;
+    setError(null);
+    startTransition(async () => {
+      const res = await approveTemplateUpdate(
+        template.id,
+        { ...templateToInput(template), lines: sheet.lines },
+        { source: "quote", note, expectedUpdatedAt: sheet.templateUpdatedAt ?? undefined },
+      );
+      if (!res.ok) return setError(res.message);
+      await refreshTemplates();
+      // 반영된 기준 원가표와 같은 내용으로 다시 연결 (줄 id 동기화)
+      onChange({ templateUpdatedAt: res.data.template.updatedAt, lines: res.data.template.lines.map((l) => ({ ...l })) });
+      setDialog(null);
+      setNote("");
+      setNotice(`기준 원가표 '${template.name}'를 업데이트했습니다. (변경 ${res.data.changes.length}건)`);
     });
   }
 
-  function loadTable(tableId: string | null) {
-    onChange({ tableId, lines: linesFromTable(tableId, incoterms) });
+  function saveAsNew() {
+    setError(null);
+    startTransition(async () => {
+      const input: CostTemplateInput = {
+        name: newName.trim(),
+        productType: template?.productType ?? productTypeOf(product.product_type.value ?? product.product_name) ?? "other",
+        capacityKva: parseKva(product.capacity.value) ?? template?.capacityKva ?? 0,
+        phase: phaseOf(product.phase.value) ?? template?.phase ?? 3,
+        primaryVoltage: product.primary_voltage.value ?? template?.primaryVoltage ?? "",
+        secondaryVoltage: product.secondary_voltage.value ?? template?.secondaryVoltage ?? "",
+        windingMaterial: windingOf(product.winding_material.value) ?? template?.windingMaterial ?? "copper",
+        cooling: product.cooling.value ?? template?.cooling ?? "",
+        loopRadial: loopRadialOf(product.loop_radial.value) ?? template?.loopRadial ?? null,
+        currency: sheet.currency,
+        note: template ? `'${template.name}' 기반, 견적에서 저장` : "견적에서 저장",
+        lines: sheet.lines,
+      };
+      const res = await saveNewTemplate(input, "quote", note);
+      if (!res.ok) return setError(res.message);
+      await refreshTemplates();
+      onChange({ templateId: res.data.id, templateUpdatedAt: res.data.updatedAt, lines: res.data.lines.map((l) => ({ ...l })) });
+      setDialog(null);
+      setNote("");
+      setNotice(`새 원가표 '${res.data.name}'로 저장했습니다.`);
+    });
   }
 
   return (
     <Card
       title={`3. 원가 계산${total > 1 ? ` — 제품 ${index + 1}` : ""}`}
       description={specSummary || "사양 정보 없음"}
+      actions={
+        <>
+          <Badge tone="info">통화 {sheet.currency}</Badge>
+          <Button size="sm" onClick={() => setShowImport(true)}>
+            Excel 가져오기
+          </Button>
+        </>
+      }
     >
-      {/* 기능 5. 제품별 기존 원가표 불러오기 */}
+      {/* spec 4-3. 기존 원가표 불러오기 */}
       <div className="grid gap-4 rounded-md bg-zinc-50 p-4 sm:grid-cols-[1fr_10rem] dark:bg-zinc-950">
         <div>
           <label className="text-xs font-medium text-zinc-500" htmlFor={`table-${index}`}>
-            기존 원가표 (BOM)
+            기준 원가표 (제품 · 사양에 가장 가까운 원가표를 자동으로 불러왔습니다)
           </label>
           <div className="mt-1 flex gap-2">
             <select
               id={`table-${index}`}
-              value={sheet.tableId ?? ""}
+              value={sheet.templateId ?? ""}
               onChange={(e) => {
-                if (confirm("원가표를 바꾸면 지금까지 수정한 원가 항목이 초기화됩니다. 계속할까요?")) {
-                  loadTable(e.target.value || null);
+                if (confirm("원가표를 바꾸면 이 견적에서 수정한 원가 항목이 초기화됩니다. 계속할까요?")) {
+                  load(e.target.value || null);
                 }
               }}
               className={inputClass}
@@ -146,25 +218,34 @@ function ProductCostCard({
             <Button
               size="sm"
               onClick={() => {
-                if (confirm("원가표의 원래 값으로 되돌릴까요? 수정한 내용은 사라집니다.")) loadTable(sheet.tableId);
+                if (confirm("기준 원가표의 현재 값으로 다시 불러올까요? 이 견적에서 수정한 내용은 사라집니다.")) load(sheet.templateId);
               }}
-              title="선택한 원가표의 원래 값으로 되돌리기"
             >
-              초기화
+              다시 불러오기
             </Button>
           </div>
           {selected ? (
-            <div className="mt-2 flex flex-wrap gap-1">
+            <div className="mt-2 flex flex-wrap items-center gap-1">
               {selected.reasons.map((r) => (
                 <Badge key={r.text} tone={r.ok ? "ok" : "missing"}>
                   {r.ok ? "✓" : "≠"} {r.text}
                 </Badge>
               ))}
-              {table && <span className="text-xs text-zinc-500">· 원가 기준일 {table.updatedAt}</span>}
+              <span className="text-xs text-zinc-500">
+                · 기준 원가표 마지막 수정 {formatDateTime(selected.table.updatedAt)}
+                {selected.table.note && ` · ${selected.table.note}`}
+              </span>
             </div>
           ) : (
             <p className="mt-2 text-xs text-orange-700 dark:text-orange-300">
-              사양과 일치하는 원가표가 없습니다. 비슷한 원가표를 고르거나 항목을 직접 입력하세요.
+              {templates.length === 0
+                ? "저장된 원가표가 없습니다. 원가표 관리에서 등록하거나 아래에 직접 입력하세요."
+                : "사양과 일치하는 원가표가 없습니다. 비슷한 원가표를 고르거나 항목을 직접 입력하세요."}
+            </p>
+          )}
+          {baseChanged && (
+            <p className="mt-2 text-xs text-orange-700 dark:text-orange-300">
+              이 견적에 불러온 뒤 기준 원가표가 수정되었습니다. 최신 값을 쓰려면 &lsquo;다시 불러오기&rsquo;를 누르세요.
             </p>
           )}
         </div>
@@ -183,113 +264,125 @@ function ProductCostCard({
       {unpricedFreight && (
         <div className="mt-4">
           <Notice>
-            인코텀즈가 {incoterms}이므로 해상운임{/CIF|CIP/i.test(incoterms ?? "") ? "·보험료" : ""}가 원가에
-            포함되어야 합니다. 물류비 항목에 포워더 견적을 입력하세요.
+            인코텀즈가 {incoterms}이므로 해상운임{/CIF|CIP/i.test(incoterms ?? "") ? "·보험료" : ""}가 원가에 포함되어야
+            합니다. 물류비 항목에 포워더 견적 금액을 입력하세요.
           </Notice>
         </div>
       )}
 
-      {/* 기능 6. 원가 항목 수정 및 자동 계산 */}
-      <div className="mt-4 overflow-x-auto">
-        <table className="w-full min-w-[56rem] text-sm">
-          <thead>
-            <tr className="border-b border-zinc-200 text-left text-xs text-zinc-500 dark:border-zinc-800">
-              <th className="py-2 pr-2 font-medium">항목</th>
-              <th className="py-2 pr-2 font-medium">사양</th>
-              <th className="w-24 py-2 pr-2 text-right font-medium">수량</th>
-              <th className="w-16 py-2 pr-2 font-medium">단위</th>
-              <th className="w-32 py-2 pr-2 text-right font-medium">단가 (원)</th>
-              <th className="w-24 py-2 pr-2 font-medium">기준</th>
-              <th className="w-32 py-2 pr-2 text-right font-medium">1대당 (원)</th>
-              <th className="w-8" />
-            </tr>
-          </thead>
-          <tbody>
-            {COST_CATEGORIES.map((cat) => {
-              const lines = sheet.lines.filter((l) => l.category === cat.key);
-              return (
-                <Fragment key={cat.key}>
-                  <tr className="bg-zinc-50 dark:bg-zinc-950">
-                    <td colSpan={6} className="px-2 py-1.5 text-xs font-semibold">
-                      {cat.label}
-                    </td>
-                    <td className="py-1.5 pr-2 text-right text-xs font-semibold tabular-nums">
-                      {formatKrw(calc.byCategory[cat.key])}
-                    </td>
-                    <td className="text-right">
-                      <Button size="sm" variant="ghost" onClick={() => addLine(cat.key)} title={`${cat.label} 항목 추가`}>
-                        +
-                      </Button>
-                    </td>
-                  </tr>
-                  {lines.map((l) => (
-                    <tr key={l.id} className="border-b border-zinc-100 dark:border-zinc-800">
-                      <td className="py-1 pr-2">
-                        <input aria-label="항목명" value={l.name} onChange={(e) => updateLine(l.id, { name: e.target.value })} className={inputClass} />
-                      </td>
-                      <td className="py-1 pr-2">
-                        <input aria-label="사양" value={l.spec} onChange={(e) => updateLine(l.id, { spec: e.target.value })} className={inputClass} />
-                      </td>
-                      <td className="py-1 pr-2">
-                        <NumberInput aria-label="수량" min={0} step="any" value={l.qty} onValueChange={(qty) => updateLine(l.id, { qty })} />
-                      </td>
-                      <td className="py-1 pr-2">
-                        <input aria-label="단위" value={l.unit} onChange={(e) => updateLine(l.id, { unit: e.target.value })} className={inputClass} />
-                      </td>
-                      <td className="py-1 pr-2">
-                        <NumberInput aria-label="단가" min={0} step="any" value={l.unitCost} onValueChange={(unitCost) => updateLine(l.id, { unitCost })} />
-                      </td>
-                      <td className="py-1 pr-2">
-                        <select
-                          aria-label="기준"
-                          value={l.basis}
-                          onChange={(e) => updateLine(l.id, { basis: e.target.value as CostLine["basis"] })}
-                          className={inputClass}
-                        >
-                          <option value="unit">대당</option>
-                          <option value="order">주문당</option>
-                        </select>
-                      </td>
-                      <td
-                        className="py-1 pr-2 text-right tabular-nums"
-                        title={l.basis === "order" ? `주문 금액 ${formatKrw(lineAmount(l))} ÷ ${sheet.quantity}대` : undefined}
-                      >
-                        {formatKrw(linePerUnit(l, sheet.quantity))}
-                      </td>
-                      <td className="text-right">
-                        <Button
-                          size="sm"
-                          variant="danger"
-                          aria-label="항목 삭제"
-                          onClick={() => onChange({ lines: sheet.lines.filter((x) => x.id !== l.id) })}
-                        >
-                          ×
-                        </Button>
-                      </td>
-                    </tr>
-                  ))}
-                </Fragment>
-              );
-            })}
-          </tbody>
-          <tfoot>
-            <tr className="border-t-2 border-zinc-300 dark:border-zinc-700">
-              <td colSpan={6} className="py-2 pr-2 text-right font-semibold">
-                1대당 총원가
-              </td>
-              <td className="py-2 pr-2 text-right font-bold tabular-nums">{formatKrw(calc.unitCostKrw)}</td>
-              <td />
-            </tr>
-            <tr>
-              <td colSpan={6} className="pr-2 text-right text-zinc-500">
-                주문 총원가 ({sheet.quantity.toLocaleString()}대)
-              </td>
-              <td className="pr-2 text-right tabular-nums text-zinc-500">{formatKrw(calc.totalCostKrw)}</td>
-              <td />
-            </tr>
-          </tfoot>
-        </table>
+      {/* spec 5. 원가 항목 수정 및 자동 계산 */}
+      <div className="mt-4">
+        <CostLinesTable
+          lines={sheet.lines}
+          currency={sheet.currency}
+          quantity={sheet.quantity}
+          onChange={(lines) => onChange({ lines })}
+        />
       </div>
+
+      {/* 기준 원가표와 차이 · 반영 */}
+      <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-zinc-200 pt-4 dark:border-zinc-800">
+        {template ? (
+          changes.length > 0 ? (
+            <Badge tone="missing">기준 원가표와 다른 항목 {changes.length}건 (이 견적에만 적용)</Badge>
+          ) : (
+            <Badge tone="ok">기준 원가표와 동일</Badge>
+          )
+        ) : (
+          <Badge tone="info">기준 원가표 없음</Badge>
+        )}
+        <span className="flex-1" />
+        {template && changes.length > 0 && (
+          <Button size="sm" onClick={() => setDialog("update")}>
+            기준 원가표 업데이트…
+          </Button>
+        )}
+        <Button
+          size="sm"
+          onClick={() => {
+            setNewName(
+              [product.product_type.value ?? template?.name ?? "새 원가표", product.capacity.value].filter(Boolean).join(" "),
+            );
+            setDialog("saveNew");
+          }}
+        >
+          새 원가표로 저장…
+        </Button>
+      </div>
+      {notice && <p className="mt-2 text-sm text-emerald-700 dark:text-emerald-300">{notice}</p>}
+
+      {showImport && (
+        <ImportDialog
+          currency={sheet.currency}
+          onClose={() => setShowImport(false)}
+          onConfirm={(lines, mode) => {
+            onChange({ lines: mode === "replace" ? lines : [...sheet.lines, ...lines] });
+            setShowImport(false);
+          }}
+        />
+      )}
+
+      {dialog === "update" && template && (
+        <Modal
+          title={`기준 원가표 업데이트 승인 — ${template.name}`}
+          onClose={() => setDialog(null)}
+          footer={
+            <>
+              <Button onClick={() => setDialog(null)}>취소</Button>
+              <Button variant="primary" onClick={approveUpdate} disabled={pending}>
+                {pending ? "반영 중…" : "승인하고 기준 원가표에 반영"}
+              </Button>
+            </>
+          }
+        >
+          <Notice>
+            아래 변경 내용이 기준 원가표에 저장되어, 앞으로 이 원가표를 불러오는 모든 견적에 적용됩니다.
+          </Notice>
+          <ChangeList changes={changes.map(describeChange)} />
+          <label className="mt-4 block text-xs text-zinc-500">
+            변경 메모 (이력에 기록)
+            <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="예: 동 단가 인상 반영" className={`${inputClass} mt-1`} />
+          </label>
+          {error && (
+            <div className="mt-3">
+              <ErrorMessage>{error}</ErrorMessage>
+            </div>
+          )}
+        </Modal>
+      )}
+
+      {dialog === "saveNew" && (
+        <Modal
+          title="이 원가를 새 원가표로 저장"
+          onClose={() => setDialog(null)}
+          footer={
+            <>
+              <Button onClick={() => setDialog(null)}>취소</Button>
+              <Button variant="primary" onClick={saveAsNew} disabled={pending || !newName.trim()}>
+                {pending ? "저장 중…" : "저장"}
+              </Button>
+            </>
+          }
+        >
+          <p className="text-sm text-zinc-600 dark:text-zinc-400">
+            현재 원가 항목으로 새 기준 원가표를 만듭니다. 제품 사양은 분석 결과에서 가져오며, 원가표 관리에서 수정할 수
+            있습니다.
+          </p>
+          <label className="mt-4 block text-xs text-zinc-500">
+            원가표 이름
+            <input value={newName} onChange={(e) => setNewName(e.target.value)} className={`${inputClass} mt-1`} />
+          </label>
+          <label className="mt-3 block text-xs text-zinc-500">
+            메모 (이력에 기록)
+            <input value={note} onChange={(e) => setNote(e.target.value)} className={`${inputClass} mt-1`} />
+          </label>
+          {error && (
+            <div className="mt-3">
+              <ErrorMessage>{error}</ErrorMessage>
+            </div>
+          )}
+        </Modal>
+      )}
     </Card>
   );
 }

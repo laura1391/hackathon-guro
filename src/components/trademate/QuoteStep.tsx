@@ -5,7 +5,7 @@ import type { RfqAnalysis } from "@/lib/rfq/schema";
 import { calcQuote, formatUsd } from "@/lib/quote/calc";
 import type { CostSheet } from "@/lib/quote/types";
 import type { QuoteItem, QuoteMeta } from "@/lib/quote/pdf";
-import { Button, Card, ErrorMessage, inputClass, Notice } from "./ui";
+import { Button, Card, ErrorMessage, inputClass, Notice } from "@/components/ui";
 
 const VALID_DAYS = 30;
 

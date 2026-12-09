@@ -4,7 +4,7 @@ import { useState, useTransition } from "react";
 import { analyzeInquiry } from "@/app/actions";
 import type { RfqAnalysis } from "@/lib/rfq/schema";
 import { SAMPLE_INQUIRIES } from "@/lib/rfq/samples";
-import { Button, Card, ErrorMessage } from "./ui";
+import { Button, Card, ErrorMessage } from "@/components/ui";
 
 export function InquiryStep({
   inquiry,

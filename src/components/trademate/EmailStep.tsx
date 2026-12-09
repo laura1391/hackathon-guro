@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { createReplyEmail } from "@/app/actions";
 import { listOpenItems, type ReplyEmail, type RfqAnalysis } from "@/lib/rfq/schema";
-import { Badge, Button, Card, ErrorMessage, inputClass } from "./ui";
+import { Badge, Button, Card, ErrorMessage, inputClass } from "@/components/ui";
 
 export function EmailStep({
   inquiry,

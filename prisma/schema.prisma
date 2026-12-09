@@ -1,5 +1,5 @@
 // Prisma schema — https://pris.ly/d/prisma-schema
-// 모델을 수정한 뒤 `npm run db:migrate` 를 실행하세요.
+// 모델 수정 후 `npm run db:migrate` 실행
 
 generator client {
   provider = "prisma-client"
@@ -7,11 +7,70 @@ generator client {
 }
 
 datasource db {
-  provider = "sqlite"
+  provider = "postgresql"
 }
 
-model Post {
-  id        Int      @id @default(autoincrement())
-  title     String
-  createdAt DateTime @default(now())
+/// 제품·사양별 기준 원가표 (spec 4-2)
+model CostTemplate {
+  id               String   @id @default(cuid())
+  name             String
+  /// pad-mounted | pole-mounted | control | other
+  productType      String
+  capacityKva      Float
+  phase            Int
+  primaryVoltage   String
+  secondaryVoltage String
+  /// copper | aluminum
+  windingMaterial  String
+  cooling          String
+  /// loop | radial | null
+  loopRadial       String?
+  /// 원가 금액의 통화 (KRW | USD)
+  currency         String   @default("KRW")
+  note             String   @default("")
+  /// 복사해서 만든 원가표면 원본 id
+  copiedFromId     String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  lines     CostTemplateLine[]
+  revisions CostTemplateRevision[]
+
+  @@index([productType, capacityKva])
+}
+
+/// 원가표 항목 한 줄
+model CostTemplateLine {
+  id         String       @id @default(cuid())
+  templateId String
+  template   CostTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  sortOrder  Int
+  /// material | winding | packing | logistics | other
+  category   String
+  name       String
+  spec       String       @default("")
+  qty        Float
+  unit       String
+  unitCost   Float
+  /// unit(대당) | order(선적 건당)
+  basis      String
+
+  @@index([templateId, sortOrder])
+}
+
+/// 원가표 변경 이력 (spec 4-2 단가 변경 이력)
+model CostTemplateRevision {
+  id         String       @id @default(cuid())
+  templateId String
+  template   CostTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  createdAt  DateTime     @default(now())
+  /// 변경 경로: create | edit | copy | quote(견적에서 승인 반영) | import(Excel/CSV)
+  source     String
+  note       String       @default("")
+  /// 바뀐 내용 요약 [{ kind, name, field, before, after }]
+  changes    Json
+  /// 변경 후 원가표 전체 스냅샷
+  snapshot   Json
+
+  @@index([templateId, createdAt])
 }
