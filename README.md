@@ -1,0 +1,46 @@
+# Hackathon Starter
+
+Next.js 16 (App Router) · TypeScript · Tailwind CSS v4 · Prisma 7 (SQLite)
+
+## 시작하기
+
+```bash
+npm install            # postinstall에서 prisma generate 자동 실행
+cp .env.example .env   # 처음 한 번
+npm run db:migrate     # DB 생성 + 마이그레이션 적용
+npm run db:seed        # (선택) 샘플 데이터
+npm run dev            # http://localhost:3000
+```
+
+## 스크립트
+
+| 명령 | 설명 |
+| --- | --- |
+| `npm run dev` | 개발 서버 |
+| `npm run build` / `npm start` | 프로덕션 빌드 / 실행 |
+| `npm run lint` / `npm run typecheck` | ESLint / 타입 검사 |
+| `npm run db:migrate` | 스키마 변경 → 마이그레이션 생성·적용 + Client 재생성 |
+| `npm run db:generate` | Prisma Client만 재생성 |
+| `npm run db:push` | 마이그레이션 없이 스키마를 DB에 바로 반영 (빠른 프로토타이핑) |
+| `npm run db:seed` | `prisma/seed.ts` 실행 |
+| `npm run db:studio` | Prisma Studio (DB GUI) |
+| `npm run db:reset` | DB 초기화 후 마이그레이션 + 시드 재적용 |
+
+## 구조
+
+```
+prisma/
+  schema.prisma        # 데이터 모델
+  seed.ts              # 시드 스크립트
+  migrations/
+prisma.config.ts       # Prisma 설정 (DATABASE_URL, seed 등)
+src/
+  app/                 # 라우트 (page.tsx: Prisma 조회 + Server Action 예제)
+  lib/prisma.ts        # PrismaClient 싱글톤 (서버 전용)
+  generated/prisma/    # 생성된 Prisma Client (git 제외)
+```
+
+## 참고
+
+- `next.config.ts`에 `cacheComponents`가 켜져 있습니다. 서버 컴포넌트에서 DB를 조회할 때는 `await connection()` + `<Suspense>`로 감싸거나 `"use cache"`를 사용하세요 (`src/app/page.tsx` 참고).
+- Postgres로 바꾸려면 `schema.prisma`의 provider, `DATABASE_URL`, `src/lib/prisma.ts`의 어댑터(`@prisma/adapter-pg`)를 교체하면 됩니다.
