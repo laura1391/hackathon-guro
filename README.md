@@ -9,6 +9,11 @@
 가져오기(열 매핑 → 미리보기 → 확인 후 저장), 통화 설정, 마지막 수정일과 변경 이력을 관리합니다.
 견적에서 수정한 원가는 그 견적에만 적용되며, 기준 원가표는 변경 내용을 확인하고 승인해야만 업데이트됩니다.
 
+**견적 이력** (`/quotes`): 견적서를 다운로드하거나 "이력에 저장"하면 견적 번호·바이어·제품·수량·적용 원가·환율·마진·단가·총액과
+고객용 PDF가 저장됩니다. 상세 화면에서 불러오기 / 복사해서 새 견적 / 저장된 PDF 다운로드 / 사내용 PDF 재생성 /
+**현재 원가와 비교**(항목별 원가 변동, 같은 단가일 때 마진 변동, 같은 마진 정책일 때 단가)를 할 수 있습니다.
+저장된 견적은 당시 원가·환율을 그대로 보존하며 원가표를 바꿔도 변하지 않습니다.
+
 > 기본으로 들어 있는 원가표는 시연용 샘플(가상 금액)입니다: `src/lib/quote/seed-data.ts` → `npm run db:seed`
 
 Next.js 16 (App Router) · TypeScript · Tailwind CSS v4 · Claude API · Prisma 7 (Postgres / Supabase)
@@ -51,6 +56,8 @@ src/
   lib/rfq/             # 분석 스키마(zod) · Claude 호출 (사양 추출, 이메일 생성)
   app/cost-tables/     # 원가표 관리 화면 + Server Actions
   components/costs/    # 원가 항목 표 · Excel 가져오기 · 원가표 관리
+  app/quotes/          # 견적 이력 화면 + Server Actions
+  components/quotes/   # 견적 이력 목록 · 상세 · 현재 원가 비교
   lib/quote/           # 원가표 저장(templates.ts) · 매칭 · 변경 비교 · Excel 파싱 · 원가/단가 계산 · PDF 견적서
   lib/prisma.ts        # PrismaClient 싱글톤 (서버 전용)
   generated/prisma/    # 생성된 Prisma Client (git 제외)
@@ -72,4 +79,7 @@ src/
 - 견적 통화는 USD/KRW 중 선택 (단가 올림 단위: 1달러 / 1,000원), 환율은 직접 입력.
 - PDF: 고객 발송용 영문 견적서(원가·마진 미포함)와 사내 관리용 원가 검토서(한글, 원가 구성·마진·결재란)를 따로 만듭니다.
   사내용 PDF 글꼴은 `public/fonts`의 나눔고딕(SIL OFL)입니다.
+  회사 정보와 로고(PNG/JPEG, 300KB 이하)는 견적서 단계에서 입력하며 브라우저에 기본값으로 저장됩니다.
+  PDF는 미리보기에서 내용을 확인한 뒤 다운로드하며, 파일명은 `바이어_Quotation_YYYYMMDD.pdf` /
+  `바이어_Internal_Cost_Sheet_YYYYMMDD.pdf` 형식으로 자동 생성됩니다.
 - `next.config.ts`에 `cacheComponents`가 켜져 있습니다. 서버 컴포넌트에서 DB를 조회할 때는 `await connection()` + `<Suspense>`로 감싸거나 `"use cache"`를 사용하세요.

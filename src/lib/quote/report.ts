@@ -78,6 +78,20 @@ export function buildQuoteItems(ctx: QuoteContext): QuoteItem[] {
   });
 }
 
+/**
+ * PDF 파일명 자동 생성 (spec 6) — 예: ABC_Corporation_Quotation_20261209.pdf
+ * 바이어 회사명의 공백·특수문자는 밑줄로 바꾼다.
+ */
+export function quoteFileName(meta: Pick<QuoteMeta, "buyerCompany" | "date">, kind: "customer" | "internal"): string {
+  const buyer =
+    meta.buyerCompany
+      .trim()
+      .replace(/[^\p{L}\p{N}]+/gu, "_")
+      .replace(/^_+|_+$/g, "") || "Buyer";
+  const date = (meta.date.match(/\d+/g) ?? []).join("").slice(0, 8);
+  return kind === "customer" ? `${buyer}_Quotation_${date}.pdf` : `${buyer}_Internal_Cost_Sheet_${date}.pdf`;
+}
+
 /** 이메일(가격·납기 회신, 견적서 첨부 안내)에 넣을 승인된 견적 요약 */
 export function buildQuoteSummary(ctx: QuoteContext, meta: QuoteMeta): QuoteSummary {
   const items = buildQuoteItems(ctx);
@@ -91,7 +105,7 @@ export function buildQuoteSummary(ctx: QuoteContext, meta: QuoteMeta): QuoteSumm
     delivery: meta.delivery,
     items: items.map((i) => ({ description: i.description, quantity: i.quantity, unit: i.unit, unitPrice: i.unitPrice })),
     total: items.reduce((sum, i) => sum + i.unitPrice * i.quantity, 0),
-    attachmentName: `${meta.quoteNo}.pdf`,
+    attachmentName: quoteFileName(meta, "customer"),
   };
 }
 

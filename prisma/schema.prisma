@@ -76,3 +76,33 @@ model CostTemplateRevision {
 
   @@index([templateId, createdAt])
 }
+
+/// 견적 이력 (spec 7) — 작성 당시의 원가·환율·단가를 스냅샷으로 그대로 보존한다
+model Quote {
+  id             String    @id @default(cuid())
+  quoteNo        String    @unique
+  buyerCompany   String    @default("")
+  buyerCountry   String    @default("")
+  /// 목록 표시용 제품 요약 (예: "Pad-mounted Transformer 300 kVA × 10")
+  productSummary String
+  totalQuantity  Int
+  /// 견적 통화 USD | KRW
+  currency       String
+  incoterms      String    @default("")
+  krwPerUsd      Float
+  total          Float
+  totalCostKrw   Float
+  marginPct      Float
+  approvedAt     DateTime?
+  /// 복사해서 만든 견적이면 원본 id
+  copiedFromId   String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  /// 견적 전체 스냅샷: 문의, 사양, 원가 시트(적용 원가), 사용한 기준 원가표, 견적서 정보 등
+  snapshot       Json
+  /// 고객 발송용 견적서 PDF
+  customerPdf    Bytes?
+
+  @@index([createdAt])
+  @@index([buyerCompany])
+}

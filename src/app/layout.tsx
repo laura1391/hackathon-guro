@@ -39,6 +39,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             >
               원가표 관리
             </Link>
+            <Link href="/quotes" className="text-zinc-600 hover:text-zinc-900 dark:text-zinc-300 dark:hover:text-white">
+              견적 이력
+            </Link>
           </div>
         </nav>
         {children}

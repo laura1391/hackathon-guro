@@ -1,5 +1,5 @@
-import { Document, Page, StyleSheet, Text, View } from "@react-pdf/renderer";
-import { saveBlob, setupPdfFonts } from "./pdf-fonts";
+import { Document, Image, Page, StyleSheet, Text, View } from "@react-pdf/renderer";
+import { setupPdfFonts } from "./pdf-fonts";
 import type { QuoteItem, QuoteMeta } from "./report";
 import type { Currency } from "./types";
 
@@ -16,6 +16,8 @@ const s = StyleSheet.create({
   page: { padding: 40, fontSize: 9, fontFamily: "Helvetica", color: "#18181b" },
   header: { flexDirection: "row", justifyContent: "space-between", marginBottom: 24 },
   title: { fontSize: 22, fontFamily: "Helvetica-Bold", letterSpacing: 2 },
+  brand: { gap: 8 },
+  logo: { maxWidth: 160, maxHeight: 48, objectFit: "contain", objectPosition: "left" },
   seller: { textAlign: "right", lineHeight: 1.4 },
   sellerName: { fontSize: 11, fontFamily: "Helvetica-Bold" },
   infoRow: { flexDirection: "row", gap: 16, marginBottom: 16 },
@@ -40,8 +42,22 @@ const s = StyleSheet.create({
   sign: { width: 200, borderTop: "1pt solid #18181b", paddingTop: 4, textAlign: "center" },
 });
 
-/** 고객 발송용 영문 견적서 — 원가·마진 정보는 포함하지 않는다 */
-export function QuoteDocument({ meta, items, currency }: { meta: QuoteMeta; items: QuoteItem[]; currency: Currency }) {
+/**
+ * 고객 발송용 영문 견적서 (spec 6-2).
+ * 보안 조건: 받는 데이터(QuoteItem)에 단가만 있고 원가·마진은 아예 없다 — BOM 단가, 외주비, 물류비, 원가, 마진율은 표시될 수 없다.
+ */
+export function QuoteDocument({
+  meta,
+  items,
+  currency,
+  logo,
+}: {
+  meta: QuoteMeta;
+  items: QuoteItem[];
+  currency: Currency;
+  /** 회사 로고 (PNG/JPEG data URL) */
+  logo?: string | null;
+}) {
   const total = items.reduce((sum, i) => sum + i.unitPrice * i.quantity, 0);
   const money = (n: number) => amount(n, currency);
   const terms: [string, string][] = [
@@ -56,7 +72,11 @@ export function QuoteDocument({ meta, items, currency }: { meta: QuoteMeta; item
     <Document title={`Quotation ${meta.quoteNo}`} author={meta.sellerName}>
       <Page size="A4" style={s.page}>
         <View style={s.header}>
-          <Text style={s.title}>QUOTATION</Text>
+          <View style={s.brand}>
+            {/* eslint-disable-next-line jsx-a11y/alt-text -- react-pdf Image에는 alt 속성이 없다 */}
+            {logo ? <Image src={logo} style={s.logo} /> : null}
+            <Text style={s.title}>QUOTATION</Text>
+          </View>
           <View style={s.seller}>
             <Text style={s.sellerName}>{meta.sellerName}</Text>
             <Text>{meta.sellerAddress}</Text>
@@ -140,10 +160,14 @@ export function QuoteDocument({ meta, items, currency }: { meta: QuoteMeta; item
   );
 }
 
-/** 브라우저에서 고객 발송용 PDF를 만들어 다운로드 (react-pdf는 무거워서 필요할 때만 로드) */
-export async function downloadQuotePdf(meta: QuoteMeta, items: QuoteItem[], currency: Currency) {
+/** 브라우저에서 고객 발송용 PDF 생성 (react-pdf는 무거워서 필요할 때만 로드) */
+export async function renderQuotePdf(
+  meta: QuoteMeta,
+  items: QuoteItem[],
+  currency: Currency,
+  logo: string | null,
+): Promise<Blob> {
   const { pdf } = await import("@react-pdf/renderer");
   setupPdfFonts(window.location.origin);
-  const blob = await pdf(<QuoteDocument meta={meta} items={items} currency={currency} />).toBlob();
-  saveBlob(blob, `${meta.quoteNo}.pdf`);
+  return pdf(<QuoteDocument meta={meta} items={items} currency={currency} logo={logo} />).toBlob();
 }

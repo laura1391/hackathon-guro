@@ -1,10 +1,10 @@
 import { Document, Page, StyleSheet, Text, View } from "@react-pdf/renderer";
 import { formatMoney } from "./calc";
-import { KOREAN_FONT, saveBlob, setupPdfFonts } from "./pdf-fonts";
+import { KOREAN_FONT, setupPdfFonts } from "./pdf-fonts";
 import type { InternalProduct, InternalReport } from "./report";
 
 /**
- * 사내 관리용 견적 원가 검토서 (spec 6).
+ * 사내 관리용 원가 계산서 (spec 6-1 Internal Cost Sheet).
  * 원가 구성, 인코텀즈 반영 범위, 마진, 기준 원가표 대비 변경 내역, 원가 누락 경고를 담는다. 외부 발송 금지.
  */
 
@@ -158,7 +158,8 @@ function ProductSection({ p, index, report }: { p: InternalProduct; index: numbe
       <View style={s.bottom} wrap={false}>
         <View style={s.box}>
           <Text style={s.boxTitle}>단가 산정</Text>
-          <KV k="산정 방식" v={c.isOverridden ? "단가 직접 입력" : `${p.pricingMethod} ${num(p.pricingPct)}%`} />
+          <KV k="산정 방식" v={c.isOverridden ? "단가 직접 입력" : p.pricingMethod} />
+          <KV k={p.pricingMethod.includes("Markup") ? "목표 가산율" : "목표 마진율"} v={`${num(p.pricingPct)}%`} />
           <KV k="1대당 원가" v={`${quote(c.unitCostQuote)}${report.quoteCurrency !== p.costCurrency ? ` (${cost(c.unitCost)})` : ""}`} />
           <KV k="견적 단가" v={quote(c.unitPrice)} />
           <KV k="총 견적금액" v={`${quote(c.total)} (단가 × ${num(p.quantity)}대)`} />
@@ -191,11 +192,11 @@ export function InternalReportDocument({ report }: { report: InternalReport }) {
   const m = report.meta;
   const quote = (n: number) => formatMoney(n, report.quoteCurrency);
   return (
-    <Document title={`견적 원가 검토서 ${m.quoteNo} (사내용)`} author={m.sellerName}>
+    <Document title={`원가 계산서 ${m.quoteNo} (Internal Cost Sheet)`} author={m.sellerName}>
       <Page size="A4" orientation="landscape" style={s.page}>
         <View style={s.header}>
           <View>
-            <Text style={s.title}>견적 원가 검토서</Text>
+            <Text style={s.title}>원가 계산서 (Internal Cost Sheet)</Text>
             <Text style={s.confidential}>사내 관리용 · 외부 발송 금지</Text>
           </View>
           <View style={s.headRight}>
@@ -255,10 +256,9 @@ export function InternalReportDocument({ report }: { report: InternalReport }) {
   );
 }
 
-/** 브라우저에서 사내 관리용 PDF를 만들어 다운로드 */
-export async function downloadInternalPdf(report: InternalReport) {
+/** 브라우저에서 사내 관리용 PDF 생성 */
+export async function renderInternalPdf(report: InternalReport): Promise<Blob> {
   const { pdf } = await import("@react-pdf/renderer");
   setupPdfFonts(window.location.origin);
-  const blob = await pdf(<InternalReportDocument report={report} />).toBlob();
-  saveBlob(blob, `${report.meta.quoteNo}_원가검토서_사내용.pdf`);
+  return pdf(<InternalReportDocument report={report} />).toBlob();
 }
