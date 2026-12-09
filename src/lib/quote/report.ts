@@ -1,6 +1,8 @@
 import type { ProductSpec, QuoteSummary, RfqAnalysis } from "@/lib/rfq/schema";
 import { calcQuote, costWarnings, lineOrderTotal, linePerUnit, type QuoteCalc } from "./calc";
 import { diffLines } from "./diff";
+import type { ExcelQuoteResult, ExcelQuoteRow, ExcelRowResult } from "./excel-calc";
+import { excelResultFor, simulateSheets } from "./excel-sheet";
 import { describeScope, isLineIncluded, lineStage, stageLabel } from "./incoterms";
 import {
   COST_CATEGORIES,
@@ -8,6 +10,7 @@ import {
   type CostSheet,
   type CostTemplate,
   type Currency,
+  type PricingMethod,
 } from "./types";
 
 /** 고객 발송용 견적서 정보 */
@@ -137,6 +140,7 @@ export type InternalProduct = {
   lines: InternalLine[];
   categories: { label: string; perUnit: number; order: number }[];
   pricingMethod: string;
+  pricingKey: PricingMethod;
   pricingPct: number;
   calc: QuoteCalc;
   warnings: string[];
@@ -155,7 +159,40 @@ export type InternalReport = {
   grandPriceKrw: number;
   grandMarginKrw: number;
   grandMarginPct: number;
+  /** 회사 엑셀 방식 계산표 (엑셀 방식 제품이 있을 때만) */
+  excel: InternalExcel | null;
 };
+
+export type InternalExcel = {
+  krwPerUsd: number;
+  rows: (ExcelQuoteRow & ExcelRowResult & { title: string; baseLabel: string })[];
+  totals: ExcelQuoteResult["totals"];
+  /** 환율별 전체 차액 합계 */
+  simulation: { krwPerUsd: number; totalDiff: number }[];
+};
+
+function buildInternalExcel(ctx: QuoteContext): InternalExcel | null {
+  const idx = ctx.sheets.map((s, i) => (s.pricingMethod === "excel" ? i : -1)).filter((i) => i >= 0);
+  if (idx.length === 0) return null;
+  const incoterms = ctx.spec.commercial.incoterms.value;
+  const sheets = idx.map((i) => ctx.sheets[i]);
+  const products = idx.map((i) => ctx.spec.products[i]);
+  const { rows, result } = excelResultFor(sheets, products, ctx.krwPerUsd, incoterms);
+  return {
+    krwPerUsd: ctx.krwPerUsd,
+    rows: rows.map((r, k) => ({
+      ...r,
+      ...result.rows[k],
+      title: [productTitle(products[k], idx[k]), products[k]?.capacity.value].filter(Boolean).join(" "),
+      baseLabel:
+        r.base.kind === "usd"
+          ? `$${r.base.usdUnitPrice.toLocaleString("en-US")} × ${ctx.krwPerUsd.toLocaleString("ko-KR")}`
+          : "원화 직접 입력",
+    })),
+    totals: result.totals,
+    simulation: simulateSheets(sheets, products, incoterms).map((s) => ({ krwPerUsd: s.krwPerUsd, totalDiff: s.totals.totalDiff })),
+  };
+}
 
 export function buildInternalReport(
   ctx: QuoteContext & { templates: CostTemplate[]; meta: QuoteMeta; approvedAt: string | null },
@@ -211,6 +248,7 @@ export function buildInternalReport(
       lines,
       categories: COST_CATEGORIES.map((c) => ({ label: c.label, perUnit: calc.perUnit[c.key], order: calc.order[c.key] })),
       pricingMethod: PRICING_METHODS.find((m) => m.key === sheet.pricingMethod)!.label,
+      pricingKey: sheet.pricingMethod,
       pricingPct: sheet.pricingPct,
       calc,
       warnings: costWarnings(sheet, incoterms).map((w) => w.text),
@@ -233,5 +271,6 @@ export function buildInternalReport(
     grandPriceKrw,
     grandMarginKrw: grandPriceKrw - grandCostKrw,
     grandMarginPct: grandPriceKrw > 0 ? ((grandPriceKrw - grandCostKrw) / grandPriceKrw) * 100 : 0,
+    excel: buildInternalExcel(ctx),
   };
 }

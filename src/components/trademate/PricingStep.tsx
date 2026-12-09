@@ -3,7 +3,10 @@
 import type { RfqAnalysis } from "@/lib/rfq/schema";
 import { calcQuote, costWarnings, formatKrw, formatMoney } from "@/lib/quote/calc";
 import { COST_CATEGORIES, CURRENCIES, PRICING_METHODS, type CostSheet, type Currency, type PricingMethod } from "@/lib/quote/types";
+import { calcExcelRow, formatRatio, won } from "@/lib/quote/excel-calc";
+import { initialExcelBase, sheetToExcelRow } from "@/lib/quote/excel-sheet";
 import { CostWarnings } from "./CostStep";
+import { ExcelDiffTable } from "./ExcelDiffTable";
 import { Badge, Button, Card, inputClass, Notice, NumberInput } from "@/components/ui";
 
 const LOW_MARGIN_PCT = 10;
@@ -48,8 +51,34 @@ export function PricingStep({
     onSheetsChange(sheets.map((s, i) => (i === index ? { ...s, ...patch } : s)));
   }
 
+  /** 엑셀 방식으로 바꿀 때 기준 금액이 없으면 지금 견적 단가로 채운다 (임의 추정 없음) */
+  function toExcel(sheet: CostSheet): CostSheet {
+    if (sheet.pricingMethod === "excel") return sheet;
+    return {
+      ...sheet,
+      pricingMethod: "excel",
+      unitPriceOverride: null,
+      excelBase: sheet.excelBase ?? initialExcelBase(sheet, krwPerUsd, quoteCurrency, incoterms),
+    };
+  }
+
+  function changeMethod(index: number, method: PricingMethod) {
+    onSheetsChange(sheets.map((s, i) => (i !== index ? s : method === "excel" ? toExcel(s) : { ...s, pricingMethod: method })));
+  }
+
   return (
     <div className="space-y-6">
+      {/* spec 10. 회사 엑셀 방식 견적 계산표 · 환율별 시뮬레이션 */}
+      <ExcelDiffTable
+        spec={spec}
+        sheets={sheets}
+        krwPerUsd={krwPerUsd}
+        disabled={approved}
+        onSheetsChange={onSheetsChange}
+        onRateChange={onRateChange}
+        onUseExcelForAll={() => onSheetsChange(sheets.map(toExcel))}
+      />
+
       <Card
         title="견적 단가 · 마진 자동 계산"
         description={`제품별로 Gross Margin(판매가 기준) 또는 Markup(원가 기준)을 선택하세요. 견적 단가는 ${
@@ -142,7 +171,7 @@ export function PricingStep({
                         <select
                           value={sheet.pricingMethod}
                           disabled={approved || calc.isOverridden}
-                          onChange={(e) => updateSheet(index, { pricingMethod: e.target.value as PricingMethod })}
+                          onChange={(e) => changeMethod(index, e.target.value as PricingMethod)}
                           className={`${inputClass} mt-1`}
                         >
                           {PRICING_METHODS.map((m) => (
@@ -152,6 +181,10 @@ export function PricingStep({
                           ))}
                         </select>
                       </label>
+                      {sheet.pricingMethod === "excel" ? (
+                        <ExcelSummary sheet={sheet} product={product} krwPerUsd={krwPerUsd} incoterms={incoterms} />
+                      ) : (
+                      <>
                       <label className="text-xs text-zinc-500">
                         {sheet.pricingMethod === "margin" ? "목표 마진율 (%)" : "가산율 (%)"}
                         <NumberInput
@@ -180,6 +213,8 @@ export function PricingStep({
                           className={`${inputClass} mt-1 text-right tabular-nums`}
                         />
                       </label>
+                      </>
+                      )}
                     </div>
 
                     <dl className="space-y-1 rounded-md bg-blue-50 p-3 text-sm dark:bg-blue-950/40">
@@ -285,6 +320,36 @@ export function PricingStep({
           다음: 영문 견적서 내용 확인 →
         </Button>
       </div>
+    </div>
+  );
+}
+
+/** 엑셀 방식 제품의 요약: 기준 금액은 위 계산표에서 입력 */
+function ExcelSummary({
+  sheet,
+  product,
+  krwPerUsd,
+  incoterms,
+}: {
+  sheet: CostSheet;
+  product: RfqAnalysis["products"][number];
+  krwPerUsd: number;
+  incoterms: string | null;
+}) {
+  const r = calcExcelRow(sheetToExcelRow(sheet, product, krwPerUsd, incoterms), krwPerUsd);
+  const base = sheet.excelBase;
+  return (
+    <div className="col-span-2 rounded-md border border-slate-200 bg-slate-50 p-3 text-xs text-slate-600">
+      <p>
+        USD 기준 금액:{" "}
+        <strong className="text-slate-900">
+          {base?.kind === "usd" ? `$${base.usdUnitPrice.toLocaleString()} × ${krwPerUsd.toLocaleString()}원 = ` : ""}{won(r.baseKrw)}
+        </strong>{" "}
+        (위 계산표에서 입력)
+      </p>
+      <p className="mt-1">
+        재료비 비율 {formatRatio(r.materialRatio)} · 단위당 차액 {won(r.unitDiff)} · 차액 합계 {won(r.totalDiff)}
+      </p>
     </div>
   );
 }

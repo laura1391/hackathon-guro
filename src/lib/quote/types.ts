@@ -93,11 +93,15 @@ export function templateToInput(t: CostTemplate): CostTemplateInput {
   };
 }
 
-export type PricingMethod = "margin" | "markup";
+import type { BaseAmount } from "./excel-calc";
+
+/** margin · markup: 원가에서 단가 산출 / excel: 회사 엑셀 방식 (USD 기준 금액 − 원가 = 차액) */
+export type PricingMethod = "margin" | "markup" | "excel";
 
 export const PRICING_METHODS = [
   { key: "margin", label: "매출총이익률 (Gross Margin)", formula: "판매 단가 = 단위당 원가 ÷ (1 − 목표 마진율)" },
   { key: "markup", label: "원가 가산율 (Markup)", formula: "판매 단가 = 단위당 원가 × (1 + 가산율)" },
+  { key: "excel", label: "회사 엑셀 방식 (차액)", formula: "차액 = USD 기준 금액 − 재료비 − 포장비 − 물류비 − 외주비" },
 ] as const;
 
 /** 견적 화면에서 제품 한 개에 대해 편집 중인 원가 시트 (기준 원가표와 별개 사본) */
@@ -114,6 +118,8 @@ export type CostSheet = {
   pricingPct: number;
   /** 사용자가 최종 단가(견적 통화)를 직접 정했을 때. null이면 계산값 사용 */
   unitPriceOverride: number | null;
+  /** 회사 엑셀 방식의 USD 기준 금액 (USD 단가 × 환율 또는 원화 직접 입력). 엑셀 방식일 때만 사용 */
+  excelBase?: BaseAmount | null;
 };
 
 /** 원가표 변경 이력 한 건 */

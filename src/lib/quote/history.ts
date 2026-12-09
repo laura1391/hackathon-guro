@@ -34,9 +34,16 @@ export const CostSheetSchema = z.object({
   currency: z.enum(CURRENCIES),
   quantity: z.number().finite().min(1),
   lines: z.array(CostLineSchema).max(500),
-  pricingMethod: z.enum(["margin", "markup"]),
+  pricingMethod: z.enum(["margin", "markup", "excel"]),
   pricingPct: z.number().finite().min(0).max(1000),
   unitPriceOverride: z.number().finite().min(0).nullable(),
+  excelBase: z
+    .discriminatedUnion("kind", [
+      z.object({ kind: z.literal("usd"), usdUnitPrice: z.number().finite().min(0) }),
+      z.object({ kind: z.literal("krw"), krwAmount: z.number().finite().min(0) }),
+    ])
+    .nullable()
+    .optional(),
 });
 
 const CostTemplateSchema = CostTemplateInputSchema.extend({

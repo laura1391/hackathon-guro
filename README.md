@@ -70,7 +70,7 @@ src/
   app/quotes/          # 견적 이력 화면 + Server Actions, new/ = 신규 견적 작성
   components/layout/   # 사이드바 · 페이지 틀 · 우주 배경
   components/quotes/   # 견적 이력 목록 · 상세 · 현재 원가 비교
-  lib/quote/           # 원가표 저장(templates.ts) · 매칭 · 변경 비교 · Excel 파싱 · 원가/단가 계산 · PDF 견적서
+  lib/quote/           # 원가표 저장(templates.ts) · 매칭 · 변경 비교 · Excel 파싱 · 원가/단가 계산 · 엑셀 방식 차액 계산(excel-calc.ts) · PDF 견적서
   lib/prisma.ts        # PrismaClient 싱글톤 (서버 전용)
   generated/prisma/    # 생성된 Prisma Client (git 제외)
 ```
@@ -80,7 +80,14 @@ src/
 - 배포 환경(Vercel)에 `ANTHROPIC_API_KEY`, `DATABASE_URL`(Supabase transaction pooler, `:6543?pgbouncer=true`),
   `DIRECT_URL`(마이그레이션용 `:5432`)을 등록해야 합니다. 스키마를 바꾸면 로컬에서 `npm run db:migrate`로 같은 DB에 적용하세요.
 - 원가 계산: BOM = 수량 × 단가, 대당 비용은 × 제품 수량, 선적 건당 비용(물류비 등)은 그대로 합산.
-  단가 산정: Gross Margin `원가 ÷ (1 − 마진율)` 또는 Markup `원가 × (1 + 가산율)` 중 선택.
+  단가 산정: Gross Margin `원가 ÷ (1 − 마진율)` 또는 Markup `원가 × (1 + 가산율)` 또는 회사 엑셀 방식(차액) 중 선택.
+- 회사 엑셀 방식 (5단계 "회사 엑셀 방식 견적 계산표", `src/lib/quote/excel-calc.ts`):
+  `차액 = USD 기준 금액 − 재료비 − 포장비 − 물류비 − 외주비`, `재료비 비율 = 재료비 ÷ USD 기준 금액`, `차액 합계 = 단위당 차액 × 수량`.
+  기준 금액은 제품마다 "USD 단가 × 환율" 또는 "원화 직접 입력" 중 선택합니다 (원화 입력값에는 환율을 다시 곱하지 않습니다).
+  재료비 = BOM 자재비 + 기타 비용, 외주비 = 권선 외주비, 선적 건당 비용은 수량으로 나눈 1대당 금액. 견적 원가 항목에서 가져오며
+  견적에서 고친 원가는 기준 원가표를 바꾸지 않습니다 (원가표는 '기준 원가표 업데이트' 승인 시에만 저장).
+  계산은 소수까지 그대로 하고 표시할 때만 반올림합니다 (엑셀과 같은 방식). 환율 1,150~1,350원 비교표를 함께 보여 주며,
+  사내 원가 계산서 PDF에도 같은 표가 들어갑니다. 고객 견적서에는 단가·총액만 들어갑니다.
 - 인코텀즈별 비용 범위: 물류비 항목마다 구간(국내 운송 / 수출 통관·선적항 / 해상·항공 운임 / 적하보험 / 도착지 비용)을
   지정하면 인코텀즈(EXW·FOB·CFR·CIF·DAP·DDP 등)에 따라 판매자 부담 구간만 원가에 넣습니다 (`src/lib/quote/incoterms.ts`).
   필요한 구간의 금액이 없으면 0원 빈 줄과 경고를 띄우고, 금액은 임의로 추정하지 않습니다.

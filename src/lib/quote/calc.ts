@@ -1,4 +1,5 @@
 import { incotermStages, isLineIncluded, lineStage, parseIncoterm, stageLabel } from "./incoterms";
+import { baseAmountKrw, type BaseAmount } from "./excel-calc";
 import { COST_CATEGORIES, type CostCategory, type CostLine, type CostSheet, type Currency } from "./types";
 
 /** 한 줄의 금액 (시트 통화) */
@@ -103,8 +104,13 @@ export function calcQuote(sheet: CostSheet, { krwPerUsd, quoteCurrency, incoterm
   // 부동소수 오차로 한 단계 더 올라가지 않도록 아주 작은 값을 뺀 뒤 올림
   const computed = Math.ceil(target / step - 1e-9) * step;
 
-  const isOverridden = sheet.unitPriceOverride !== null && sheet.unitPriceOverride > 0;
-  const unitPrice = isOverridden ? sheet.unitPriceOverride! : computed;
+  let isOverridden = sheet.unitPriceOverride !== null && sheet.unitPriceOverride > 0;
+  let unitPrice = isOverridden ? sheet.unitPriceOverride! : computed;
+  if (sheet.pricingMethod === "excel") {
+    // 회사 엑셀 방식: 판매 단가 = USD 기준 금액 그대로 (마진 = 차액). 올림하지 않는다.
+    isOverridden = false;
+    unitPrice = excelUnitPrice(sheet.excelBase ?? null, quoteCurrency, krwPerUsd);
+  }
   const unitPriceKrw = convert(unitPrice, quoteCurrency, "KRW", krwPerUsd);
   const marginKrwPerUnit = unitPriceKrw - unitCostKrw;
 
@@ -123,6 +129,19 @@ export function calcQuote(sheet: CostSheet, { krwPerUsd, quoteCurrency, incoterm
     markupPct: unitCostKrw > 0 ? (marginKrwPerUnit / unitCostKrw) * 100 : 0,
     isOverridden,
   };
+}
+
+/**
+ * 엑셀 방식의 견적 단가 (견적 통화).
+ * USD 단가로 정했고 견적 통화도 USD면 그 단가 그대로, 그 밖에는 원화 기준 금액을 견적 통화로 환산한다
+ * (USD는 센트 단위로 반올림 — 견적서 표기 단위).
+ */
+export function excelUnitPrice(base: BaseAmount | null, quoteCurrency: Currency, krwPerUsd: number): number {
+  if (!base) return 0;
+  if (base.kind === "usd" && quoteCurrency === "USD") return base.usdUnitPrice;
+  const krw = baseAmountKrw(base, krwPerUsd);
+  if (quoteCurrency === "KRW") return krw;
+  return krwPerUsd > 0 ? Math.round((krw / krwPerUsd) * 100) / 100 : 0;
 }
 
 export type CostWarning = { level: "warn" | "info"; text: string };

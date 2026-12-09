@@ -1,7 +1,8 @@
 import { Document, Page, StyleSheet, Text, View } from "@react-pdf/renderer";
 import { formatMoney } from "./calc";
+import { formatRatio, formatRatioPct, formatWon } from "./excel-calc";
 import { KOREAN_FONT, setupPdfFonts } from "./pdf-fonts";
-import type { InternalProduct, InternalReport } from "./report";
+import type { InternalExcel, InternalProduct, InternalReport } from "./report";
 
 /**
  * 사내 관리용 원가 계산서 (spec 6-1 Internal Cost Sheet).
@@ -56,6 +57,7 @@ const s = StyleSheet.create({
   signCell: { width: 70, border: "0.75pt solid #a1a1aa", marginLeft: -0.75 },
   signHead: { textAlign: "center", backgroundColor: "#f4f4f5", paddingVertical: 2, borderBottom: "0.75pt solid #a1a1aa" },
   signBody: { height: 34 },
+  simBox: { marginTop: 6, border: "0.75pt solid #d4d4d8", padding: 6, lineHeight: 1.25 },
   footer: { position: "absolute", bottom: 16, left: 28, right: 28, fontSize: 7, textAlign: "right", color: "#a1a1aa" },
 });
 
@@ -159,7 +161,11 @@ function ProductSection({ p, index, report }: { p: InternalProduct; index: numbe
         <View style={s.box}>
           <Text style={s.boxTitle}>단가 산정</Text>
           <KV k="산정 방식" v={c.isOverridden ? "단가 직접 입력" : p.pricingMethod} />
-          <KV k={p.pricingMethod.includes("Markup") ? "목표 가산율" : "목표 마진율"} v={`${num(p.pricingPct)}%`} />
+          {p.pricingKey === "excel" ? (
+            <KV k="기준 금액" v="아래 「회사 엑셀 방식 차액 계산」 표 참고" />
+          ) : (
+            <KV k={p.pricingKey === "markup" ? "목표 가산율" : "목표 마진율"} v={`${num(p.pricingPct)}%`} />
+          )}
           <KV k="1대당 원가" v={`${quote(c.unitCostQuote)}${report.quoteCurrency !== p.costCurrency ? ` (${cost(c.unitCost)})` : ""}`} />
           <KV k="견적 단가" v={quote(c.unitPrice)} />
           <KV k="총 견적금액" v={`${quote(c.total)} (단가 × ${num(p.quantity)}대)`} />
@@ -182,6 +188,72 @@ function ProductSection({ p, index, report }: { p: InternalProduct; index: numbe
               </Text>
             ))
           )}
+        </View>
+      </View>
+    </View>
+  );
+}
+
+const xw = { name: "18%", qty: "5%", money: "9%", base: "12%", ratio: "7%", diff: "11%", total: "11%" };
+
+/** spec 10: 회사 엑셀 방식 차액 계산 — 화면 표와 같은 열 구성. 계산은 excel-calc.ts, 반올림은 표시 때만. */
+function ExcelSection({ x }: { x: InternalExcel }) {
+  const W = (w: string, right = true) => [s.cell, { width: w, textAlign: right ? ("right" as const) : ("left" as const) }];
+  return (
+    <View style={s.product} wrap={false}>
+      <View style={s.productHead}>
+        <Text style={s.productTitle}>회사 엑셀 방식 차액 계산</Text>
+        <Text>
+          환율 1 USD = {num(x.krwPerUsd)} KRW · 차액 = 기준 금액 - 재료비 - 포장비 - 물류비 - 외주비 · 금액 단위 원
+        </Text>
+      </View>
+      <View style={s.table}>
+        <View style={s.th}>
+          <Text style={W(xw.name, false)}>제품명 / 용량</Text>
+          <Text style={W(xw.qty)}>수량</Text>
+          <Text style={W(xw.money)}>재료비</Text>
+          <Text style={W(xw.money)}>포장비</Text>
+          <Text style={W(xw.money)}>물류비</Text>
+          <Text style={W(xw.money)}>외주비</Text>
+          <Text style={W(xw.base)}>USD 기준 금액(원)</Text>
+          <Text style={W(xw.ratio)}>재료비 비율</Text>
+          <Text style={W(xw.diff)}>단위당 차액</Text>
+          <Text style={W(xw.total)}>차액 합계</Text>
+        </View>
+        {x.rows.map((r, i) => (
+          <View key={i} style={s.tr}>
+            <Text style={W(xw.name, false)}>{r.title}</Text>
+            <Text style={W(xw.qty)}>{num(r.quantity)}</Text>
+            <Text style={W(xw.money)}>{formatWon(r.material)}</Text>
+            <Text style={W(xw.money)}>{formatWon(r.packing)}</Text>
+            <Text style={W(xw.money)}>{formatWon(r.logistics)}</Text>
+            <Text style={W(xw.money)}>{formatWon(r.outsourcing)}</Text>
+            <Text style={W(xw.base)}>
+              {formatWon(r.baseKrw)}
+              {"\n"}
+              <Text style={s.muted}>{r.baseLabel}</Text>
+            </Text>
+            <Text style={W(xw.ratio)}>{r.materialRatio === null ? "-" : formatRatio(r.materialRatio)}</Text>
+            <Text style={W(xw.diff)}>{formatWon(r.unitDiff)}</Text>
+            <Text style={W(xw.total)}>{formatWon(r.totalDiff)}</Text>
+          </View>
+        ))}
+        <View style={s.subtotal}>
+          <Text style={W("82%", false)}>
+            합계 · 수량 {num(x.totals.quantity)} · 기준 금액 합계 {formatWon(x.totals.totalBaseKrw)} · 원가 합계 {formatWon(x.totals.totalCost)}
+            {x.totals.materialRatio === null ? "" : ` · 전체 재료비 비율 ${formatRatioPct(x.totals.materialRatio)}`}
+          </Text>
+          <Text style={W("18%")}>전체 차액 합계 {formatWon(x.totals.totalDiff)}</Text>
+        </View>
+      </View>
+      <View style={s.simBox}>
+        <Text style={s.boxTitle}>환율별 전체 차액 합계 (원화 직접 입력한 기준 금액은 환율과 무관)</Text>
+        <View style={{ flexDirection: "row" }}>
+          {x.simulation.map((m) => (
+            <Text key={m.krwPerUsd} style={[{ flex: 1 }, m.krwPerUsd === x.krwPerUsd ? s.bold : {}]}>
+              {num(m.krwPerUsd)}원: {formatWon(m.totalDiff)}
+            </Text>
+          ))}
         </View>
       </View>
     </View>
@@ -236,6 +308,8 @@ export function InternalReportDocument({ report }: { report: InternalReport }) {
         {report.products.map((p, i) => (
           <ProductSection key={i} p={p} index={i} report={report} />
         ))}
+
+        {report.excel && <ExcelSection x={report.excel} />}
 
         <View style={s.sign} wrap={false}>
           {["담당", "검토", "승인"].map((label) => (

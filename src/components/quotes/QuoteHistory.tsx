@@ -323,7 +323,19 @@ function QuoteDetail({ id, onClose, onDeleted }: { id: string; onClose: () => vo
                 readOnly
               />
               <dl className="mt-3 grid gap-3 text-sm sm:grid-cols-4">
-                <Info label="가격 산정" value={sheet.unitPriceOverride ? "단가 직접 입력" : `${method.label} ${sheet.pricingPct}%`} />
+                <Info label="가격 산정" value={
+                    sheet.pricingMethod === "excel"
+                      ? `${method.label} · 기준 금액 ${
+                          !sheet.excelBase
+                            ? "미입력"
+                            : sheet.excelBase.kind === "usd"
+                              ? `US$${sheet.excelBase.usdUnitPrice.toLocaleString("en-US")} × 환율`
+                              : `${sheet.excelBase.krwAmount.toLocaleString("ko-KR")}원`
+                        }`
+                      : sheet.unitPriceOverride
+                        ? "단가 직접 입력"
+                        : `${method.label} ${sheet.pricingPct}%`
+                  } />
                 <Info label="최종 판매 단가" value={formatMoney(c.unitPrice, snap.quoteCurrency)} strong />
                 <Info label="총액" value={formatMoney(c.total, snap.quoteCurrency)} />
                 <Info label="마진율 · 가산율" value={`${pct(c.marginPct)} · ${pct(c.markupPct)}`} />
