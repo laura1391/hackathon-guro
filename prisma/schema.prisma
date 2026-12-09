@@ -54,6 +54,8 @@ model CostTemplateLine {
   unitCost   Float
   /// unit(대당) | order(선적 건당)
   basis      String
+  /// 물류비 구간: inland | export | freight | insurance | destination (인코텀즈별 포함 범위)
+  stage      String?
 
   @@index([templateId, sortOrder])
 }

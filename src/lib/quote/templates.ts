@@ -41,6 +41,7 @@ function toTemplate(row: TemplateRow): CostTemplate {
       unit: l.unit,
       unitCost: l.unitCost,
       basis: l.basis as CostLine["basis"],
+      stage: (l.stage as CostLine["stage"]) ?? null,
     })),
   };
 }
@@ -71,6 +72,7 @@ const lineData = (lines: CostLine[]) =>
     unit: l.unit,
     unitCost: l.unitCost,
     basis: l.basis,
+    stage: l.category === "logistics" ? (l.stage ?? null) : null,
   }));
 
 export async function listTemplates(): Promise<CostTemplate[]> {

@@ -3,7 +3,8 @@
 import { useState, useTransition } from "react";
 import { approveTemplateUpdate, fetchTemplates, saveNewTemplate } from "@/app/cost-tables/actions";
 import type { ProductSpec, RfqAnalysis } from "@/lib/rfq/schema";
-import { incotermsNeedsFreight } from "@/lib/quote/calc";
+import { costWarnings, type CostWarning } from "@/lib/quote/calc";
+import { describeScope } from "@/lib/quote/incoterms";
 import { describeChange, diffLines } from "@/lib/quote/diff";
 import { loopRadialOf, parseKva, phaseOf, productTypeOf, rankCostTables, windingOf } from "@/lib/quote/match";
 import { templateToInput, type CostSheet, type CostTemplate, type CostTemplateInput } from "@/lib/quote/types";
@@ -109,8 +110,7 @@ function ProductCostCard({
   const template = selected?.table;
   const baseChanged = template && sheet.templateUpdatedAt && template.updatedAt !== sheet.templateUpdatedAt;
   const changes = template ? diffLines(template.lines, sheet.lines) : [];
-  const unpricedFreight =
-    incotermsNeedsFreight(incoterms) && sheet.lines.some((l) => l.category === "logistics" && l.unitCost === 0);
+  const warnings = costWarnings(sheet, incoterms);
 
   const specSummary = [
     product.product_type.value,
@@ -261,14 +261,9 @@ function ProductCostCard({
         </label>
       </div>
 
-      {unpricedFreight && (
-        <div className="mt-4">
-          <Notice>
-            인코텀즈가 {incoterms}이므로 해상운임{/CIF|CIP/i.test(incoterms ?? "") ? "·보험료" : ""}가 원가에 포함되어야
-            합니다. 물류비 항목에 포워더 견적 금액을 입력하세요.
-          </Notice>
-        </div>
-      )}
+      <p className="mt-4 text-xs text-zinc-500">
+        <Badge tone="info">인코텀즈 {incoterms ?? "미정"}</Badge> {describeScope(incoterms)}
+      </p>
 
       {/* spec 5. 원가 항목 수정 및 자동 계산 */}
       <div className="mt-4">
@@ -276,9 +271,13 @@ function ProductCostCard({
           lines={sheet.lines}
           currency={sheet.currency}
           quantity={sheet.quantity}
+          incoterms={incoterms}
           onChange={(lines) => onChange({ lines })}
         />
       </div>
+
+      {/* spec 5-3. 원가 누락 항목 경고 */}
+      <CostWarnings warnings={warnings} />
 
       {/* 기준 원가표와 차이 · 반영 */}
       <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-zinc-200 pt-4 dark:border-zinc-800">
@@ -384,5 +383,22 @@ function ProductCostCard({
         </Modal>
       )}
     </Card>
+  );
+}
+
+export function CostWarnings({ warnings }: { warnings: CostWarning[] }) {
+  if (warnings.length === 0) return null;
+  return (
+    <ul className="mt-4 space-y-1 rounded-md border border-orange-200 bg-orange-50 p-3 text-sm dark:border-orange-900 dark:bg-orange-950/40">
+      {warnings.map((w) => (
+        <li
+          key={w.text}
+          className={w.level === "warn" ? "text-orange-800 dark:text-orange-200" : "text-zinc-600 dark:text-zinc-400"}
+        >
+          {w.level === "warn" ? "⚠ " : "ⓘ "}
+          {w.text}
+        </li>
+      ))}
+    </ul>
   );
 }

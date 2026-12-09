@@ -22,6 +22,19 @@ export const PRODUCT_TYPES = [
 export type ProductType = (typeof PRODUCT_TYPES)[number]["key"];
 
 /**
+ * 물류비 구간 — 인코텀즈에 따라 견적 가격에 포함되는 범위가 달라진다 (spec 5-3).
+ */
+export const LOGISTICS_STAGES = [
+  { key: "inland", label: "국내 운송", hint: "공장 → 선적항" },
+  { key: "export", label: "수출 통관 · 선적항 비용", hint: "THC, 통관, 서류" },
+  { key: "freight", label: "해상 · 항공 운임", hint: "선적항 → 도착항" },
+  { key: "insurance", label: "적하보험", hint: "CIF/CIP" },
+  { key: "destination", label: "도착지 비용", hint: "양하, 현지 운송, 수입 통관" },
+] as const;
+export type LogisticsStage = (typeof LOGISTICS_STAGES)[number]["key"];
+export const LOGISTICS_STAGE_KEYS = LOGISTICS_STAGES.map((s) => s.key) as [LogisticsStage, ...LogisticsStage[]];
+
+/**
  * 원가 항목 한 줄. 금액은 원가표/시트의 통화 기준.
  * basis = "unit" : 제품 1대당 금액 (qty × unitCost 가 1대 원가)
  * basis = "order": 선적 건당 금액 (주문 수량으로 나눠 1대 원가에 반영)
@@ -35,6 +48,8 @@ export type CostLine = {
   unit: string;
   unitCost: number;
   basis: "unit" | "order";
+  /** 물류비 구간 (물류비 항목만). 비어 있으면 항목명으로 추정한다 */
+  stage?: LogisticsStage | null;
 };
 
 /** 제품·사양별 기준 원가표 (DB의 CostTemplate을 화면용으로 직렬화한 것) */
@@ -97,8 +112,8 @@ export type CostSheet = {
   pricingMethod: PricingMethod;
   /** 목표 마진율(margin) 또는 가산율(markup), % */
   pricingPct: number;
-  /** 사용자가 최종 단가(USD)를 직접 정했을 때. null이면 계산값 사용 */
-  unitPriceUsdOverride: number | null;
+  /** 사용자가 최종 단가(견적 통화)를 직접 정했을 때. null이면 계산값 사용 */
+  unitPriceOverride: number | null;
 };
 
 /** 원가표 변경 이력 한 건 */

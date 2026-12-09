@@ -1,3 +1,4 @@
+import { inferStage } from "./incoterms";
 import type { CostLine, CostTemplateInput } from "./types";
 
 /** 시드용 원가표 입력 — 줄 id는 DB가 만든다 */
@@ -19,7 +20,16 @@ const line = (
   unit: string,
   unitCost: number,
   basis: CostLine["basis"] = "unit",
-): SeedLine => ({ category, name, spec, qty, unit, unitCost, basis });
+): SeedLine => ({
+  category,
+  name,
+  spec,
+  qty,
+  unit,
+  unitCost,
+  basis,
+  stage: category === "logistics" ? inferStage(`${name} ${spec}`) : null,
+});
 
 const SAMPLE_NOTE = "시연용 샘플 데이터 (가상 금액)";
 

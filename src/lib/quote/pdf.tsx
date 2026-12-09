@@ -1,31 +1,16 @@
 import { Document, Page, StyleSheet, Text, View } from "@react-pdf/renderer";
+import { saveBlob, setupPdfFonts } from "./pdf-fonts";
+import type { QuoteItem, QuoteMeta } from "./report";
+import type { Currency } from "./types";
 
-export type QuoteMeta = {
-  quoteNo: string;
-  date: string;
-  validUntil: string;
-  sellerName: string;
-  sellerAddress: string;
-  sellerContact: string;
-  buyerCompany: string;
-  buyerContact: string;
-  buyerCountry: string;
-  incoterms: string;
-  paymentTerms: string;
-  delivery: string;
-  notes: string;
-};
+export type { QuoteItem, QuoteMeta } from "./report";
 
-export type QuoteItem = {
-  description: string;
-  specLines: string[];
-  quantity: number;
-  unit: string;
-  unitPriceUsd: number;
-};
+const CURRENCY_NAME: Record<Currency, string> = { USD: "US Dollars (USD)", KRW: "Korean Won (KRW)" };
 
-const usd = (n: number) =>
-  n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const amount = (n: number, currency: Currency) =>
+  currency === "USD"
+    ? n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+    : Math.round(n).toLocaleString("en-US");
 
 const s = StyleSheet.create({
   page: { padding: 40, fontSize: 9, fontFamily: "Helvetica", color: "#18181b" },
@@ -55,14 +40,16 @@ const s = StyleSheet.create({
   sign: { width: 200, borderTop: "1pt solid #18181b", paddingTop: 4, textAlign: "center" },
 });
 
-export function QuoteDocument({ meta, items }: { meta: QuoteMeta; items: QuoteItem[] }) {
-  const total = items.reduce((sum, i) => sum + i.unitPriceUsd * i.quantity, 0);
+/** 고객 발송용 영문 견적서 — 원가·마진 정보는 포함하지 않는다 */
+export function QuoteDocument({ meta, items, currency }: { meta: QuoteMeta; items: QuoteItem[]; currency: Currency }) {
+  const total = items.reduce((sum, i) => sum + i.unitPrice * i.quantity, 0);
+  const money = (n: number) => amount(n, currency);
   const terms: [string, string][] = [
     ["Price Terms", meta.incoterms],
     ["Payment Terms", meta.paymentTerms],
     ["Delivery", meta.delivery],
     ["Validity", `This quotation is valid until ${meta.validUntil}.`],
-    ["Currency", "US Dollars (USD)"],
+    ["Currency", CURRENCY_NAME[currency]],
   ];
 
   return (
@@ -97,8 +84,8 @@ export function QuoteDocument({ meta, items }: { meta: QuoteMeta; items: QuoteIt
             <Text style={[s.cell, s.cNo]}>No.</Text>
             <Text style={[s.cell, s.cDesc]}>Description</Text>
             <Text style={[s.cell, s.cQty]}>Q&apos;ty</Text>
-            <Text style={[s.cell, s.cPrice]}>Unit Price (USD)</Text>
-            <Text style={[s.cell, s.cAmt]}>Amount (USD)</Text>
+            <Text style={[s.cell, s.cPrice]}>Unit Price ({currency})</Text>
+            <Text style={[s.cell, s.cAmt]}>Amount ({currency})</Text>
           </View>
           {items.map((item, i) => (
             <View key={i} style={s.tr} wrap={false}>
@@ -114,13 +101,13 @@ export function QuoteDocument({ meta, items }: { meta: QuoteMeta; items: QuoteIt
               <Text style={[s.cell, s.cQty]}>
                 {item.quantity.toLocaleString("en-US")} {item.unit}
               </Text>
-              <Text style={[s.cell, s.cPrice]}>{usd(item.unitPriceUsd)}</Text>
-              <Text style={[s.cell, s.cAmt]}>{usd(item.unitPriceUsd * item.quantity)}</Text>
+              <Text style={[s.cell, s.cPrice]}>{money(item.unitPrice)}</Text>
+              <Text style={[s.cell, s.cAmt]}>{money(item.unitPrice * item.quantity)}</Text>
             </View>
           ))}
           <View style={s.totalRow}>
             <Text style={s.bold}>
-              TOTAL ({meta.incoterms || "-"}): USD {usd(total)}
+              TOTAL ({meta.incoterms || "-"}): {currency} {money(total)}
             </Text>
           </View>
         </View>
@@ -153,14 +140,10 @@ export function QuoteDocument({ meta, items }: { meta: QuoteMeta; items: QuoteIt
   );
 }
 
-/** 브라우저에서 PDF를 만들어 다운로드 (react-pdf는 무거워서 필요할 때만 로드) */
-export async function downloadQuotePdf(meta: QuoteMeta, items: QuoteItem[]) {
+/** 브라우저에서 고객 발송용 PDF를 만들어 다운로드 (react-pdf는 무거워서 필요할 때만 로드) */
+export async function downloadQuotePdf(meta: QuoteMeta, items: QuoteItem[], currency: Currency) {
   const { pdf } = await import("@react-pdf/renderer");
-  const blob = await pdf(<QuoteDocument meta={meta} items={items} />).toBlob();
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = `${meta.quoteNo}.pdf`;
-  a.click();
-  URL.revokeObjectURL(url);
+  setupPdfFonts(window.location.origin);
+  const blob = await pdf(<QuoteDocument meta={meta} items={items} currency={currency} />).toBlob();
+  saveBlob(blob, `${meta.quoteNo}.pdf`);
 }

@@ -3,8 +3,8 @@
 import { useState } from "react";
 import { fetchTemplates } from "@/app/cost-tables/actions";
 import type { ReplyEmail, RfqAnalysis } from "@/lib/rfq/schema";
-import type { CostSheet, CostTemplate } from "@/lib/quote/types";
-import type { QuoteMeta } from "@/lib/quote/pdf";
+import type { CostSheet, CostTemplate, Currency } from "@/lib/quote/types";
+import type { QuoteMeta } from "@/lib/quote/report";
 import { createInitialSheets } from "./sheets";
 import { DEMO_ANALYSIS, DEMO_EMAIL, DEMO_INQUIRY } from "@/lib/rfq/demo";
 import { InquiryStep } from "./InquiryStep";
@@ -28,7 +28,11 @@ export type WorkflowState = {
   /** DB에서 불러온 기준 원가표 목록 */
   templates: CostTemplate[] | null;
   krwPerUsd: number;
+  /** 견적서 통화 (spec 5-3) */
+  quoteCurrency: Currency;
   approved: boolean;
+  /** 최종 금액 승인 시각 (ISO) */
+  approvedAt: string | null;
   meta: QuoteMeta | null;
 };
 
@@ -41,7 +45,9 @@ const emptyState: WorkflowState = {
   sheets: null,
   templates: null,
   krwPerUsd: 1400,
+  quoteCurrency: "USD",
   approved: false,
+  approvedAt: null,
   meta: null,
 };
 
@@ -127,7 +133,14 @@ export function Workflow() {
               onInquiryChange={(inquiry) => update({ inquiry })}
               onAnalyzed={(spec, isDemo) => {
                 // 새 분석 결과가 나오면 이후 단계는 모두 초기화
-                setState((s) => ({ ...emptyState, krwPerUsd: s.krwPerUsd, inquiry: s.inquiry, spec, isDemo }));
+                setState((s) => ({
+                  ...emptyState,
+                  krwPerUsd: s.krwPerUsd,
+                  quoteCurrency: s.quoteCurrency,
+                  inquiry: s.inquiry,
+                  spec,
+                  isDemo,
+                }));
               }}
             />
           </div>
@@ -136,7 +149,7 @@ export function Workflow() {
               <SpecStep
                 spec={state.spec}
                 isDemo={state.isDemo}
-                onChange={(spec) => update({ spec, approved: false })}
+                onChange={(spec) => update({ spec, approved: false, approvedAt: null })}
                 onNext={() => goTo(1)}
                 onSkipEmail={() => goTo(2)}
               />
@@ -168,7 +181,7 @@ export function Workflow() {
           spec={state.spec}
           sheets={state.sheets}
           templates={state.templates ?? []}
-          onSheetsChange={(sheets) => update({ sheets, approved: false })}
+          onSheetsChange={(sheets) => update({ sheets, approved: false, approvedAt: null })}
           onTemplatesChange={(templates) => update({ templates })}
           onBack={() => goTo(1)}
           onNext={() => goTo(3)}
@@ -180,10 +193,21 @@ export function Workflow() {
           spec={state.spec}
           sheets={state.sheets}
           krwPerUsd={state.krwPerUsd}
+          quoteCurrency={state.quoteCurrency}
           approved={state.approved}
           onSheetsChange={(sheets) => update({ sheets })}
           onRateChange={(krwPerUsd) => update({ krwPerUsd })}
-          onApprovedChange={(approved) => update({ approved })}
+          onQuoteCurrencyChange={(quoteCurrency) =>
+            // 직접 입력한 단가는 통화가 달라지므로 초기화
+            setState((s) => ({
+              ...s,
+              quoteCurrency,
+              sheets: s.sheets?.map((sh) => ({ ...sh, unitPriceOverride: null })) ?? null,
+            }))
+          }
+          onApprovedChange={(approved) =>
+            update({ approved, approvedAt: approved ? new Date().toISOString() : null })
+          }
           onBack={() => goTo(2)}
           onNext={() => goTo(4)}
         />
@@ -193,7 +217,10 @@ export function Workflow() {
         <QuoteStep
           spec={state.spec}
           sheets={state.sheets}
+          templates={state.templates ?? []}
           krwPerUsd={state.krwPerUsd}
+          quoteCurrency={state.quoteCurrency}
+          approvedAt={state.approvedAt}
           meta={state.meta}
           onMetaChange={(meta) => update({ meta })}
           onBack={() => goTo(3)}

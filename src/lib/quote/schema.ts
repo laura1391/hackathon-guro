@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { COST_CATEGORY_KEYS, CURRENCIES, PRODUCT_TYPES } from "./types";
+import { COST_CATEGORY_KEYS, CURRENCIES, LOGISTICS_STAGE_KEYS, PRODUCT_TYPES } from "./types";
 
 /** 서버로 들어오는 원가표 입력 검증 */
 export const CostLineSchema = z.object({
@@ -11,6 +11,7 @@ export const CostLineSchema = z.object({
   unit: z.string().max(30),
   unitCost: z.number().finite().min(0),
   basis: z.enum(["unit", "order"]),
+  stage: z.enum(LOGISTICS_STAGE_KEYS).nullish(),
 });
 
 export const CostTemplateInputSchema = z.object({

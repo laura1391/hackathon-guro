@@ -1,4 +1,4 @@
-import type { CostLine, CostTemplateInput, TemplateChange } from "./types";
+import { COST_CATEGORIES, LOGISTICS_STAGES, type CostLine, type CostTemplateInput, type TemplateChange } from "./types";
 
 const META_FIELDS: { key: keyof Omit<CostTemplateInput, "lines">; label: string }[] = [
   { key: "name", label: "원가표 이름" },
@@ -22,7 +22,17 @@ const LINE_FIELDS: { key: keyof CostLine; label: string }[] = [
   { key: "unit", label: "단위" },
   { key: "unitCost", label: "단가" },
   { key: "basis", label: "기준" },
+  { key: "stage", label: "물류 구간" },
 ];
+
+/** 이력에 남길 값 — 코드값(구간·기준·원가 항목)은 화면에 보이는 이름으로 */
+function display(key: keyof CostLine, value: CostLine[keyof CostLine]): string | number | null {
+  if (value === undefined || value === null) return null;
+  if (key === "stage") return LOGISTICS_STAGES.find((s) => s.key === value)?.label ?? String(value);
+  if (key === "basis") return value === "order" ? "선적 건당" : "대당";
+  if (key === "category") return COST_CATEGORIES.find((c) => c.key === value)?.label ?? String(value);
+  return value as string | number;
+}
 
 /**
  * 원가 항목 변경 내용.
@@ -47,8 +57,10 @@ export function diffLines(before: CostLine[], after: CostLine[]): TemplateChange
     }
     unmatched.delete(b.id);
     for (const f of LINE_FIELDS) {
-      if (b[f.key] !== a[f.key]) {
-        changes.push({ kind: "changed", name: a.name || b.name, field: f.label, before: b[f.key], after: a[f.key] });
+      const before = display(f.key, b[f.key]);
+      const after = display(f.key, a[f.key]);
+      if (before !== after) {
+        changes.push({ kind: "changed", name: a.name || b.name, field: f.label, before, after });
       }
     }
   }
