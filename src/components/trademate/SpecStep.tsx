@@ -59,14 +59,14 @@ export function SpecStep({
     <div className="space-y-6">
       {isDemo && (
         <Notice>
-          왼쪽 예시 문의를 AI로 분석한 결과(미리 저장된 예시)입니다. 문의 내용을 바꾸고 &lsquo;AI 분석하기&rsquo;를 누르면 새로
-          분석합니다.
+          샘플 문의에 대해 미리 저장해 둔 분석 결과(데모)입니다. 올바른 AI API 키가 설정되어 있으면 &lsquo;AI
+          분석하기&rsquo;로 실제 AI 분석 결과를 볼 수 있습니다.
         </Notice>
       )}
       <Card
         title="AI 분석 결과"
         description="AI가 추출한 내용은 직접 수정할 수 있습니다."
-        actions={isDemo ? <Badge tone="info">예시 결과</Badge> : undefined}
+        actions={isDemo ? <Badge tone="info">데모 결과</Badge> : undefined}
       >
         <p className="text-sm leading-relaxed">{spec.summary_ko}</p>
         <div className="mt-4 grid gap-3 sm:grid-cols-4">

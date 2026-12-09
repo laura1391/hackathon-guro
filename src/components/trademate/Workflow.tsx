@@ -5,7 +5,7 @@ import type { ReplyEmail, RfqAnalysis } from "@/lib/rfq/schema";
 import type { CostSheet } from "@/lib/quote/types";
 import type { QuoteMeta } from "@/lib/quote/pdf";
 import { createInitialSheets } from "./sheets";
-import { DEMO_ANALYSIS, DEMO_EMAIL, DEMO_INQUIRY } from "./demo";
+import { DEMO_ANALYSIS, DEMO_EMAIL, DEMO_INQUIRY } from "@/lib/rfq/demo";
 import { InquiryStep } from "./InquiryStep";
 import { SpecStep } from "./SpecStep";
 import { EmailStep } from "./EmailStep";
@@ -21,6 +21,8 @@ export type WorkflowState = {
   /** 화면의 분석 결과가 미리 저장된 예시인지 (실제 AI 분석을 돌리면 false) */
   isDemo: boolean;
   email: ReplyEmail | null;
+  /** 이메일이 AI 대신 저장된 예시/템플릿으로 만들어졌는지 */
+  emailIsDemo: boolean;
   sheets: CostSheet[] | null;
   krwPerUsd: number;
   approved: boolean;
@@ -32,6 +34,7 @@ const emptyState: WorkflowState = {
   spec: null,
   isDemo: false,
   email: null,
+  emailIsDemo: false,
   sheets: null,
   krwPerUsd: 1400,
   approved: false,
@@ -45,6 +48,7 @@ const initialState: WorkflowState = {
   spec: DEMO_ANALYSIS,
   isDemo: true,
   email: DEMO_EMAIL,
+  emailIsDemo: true,
 };
 
 export function Workflow() {
@@ -103,9 +107,9 @@ export function Workflow() {
             <InquiryStep
               inquiry={state.inquiry}
               onInquiryChange={(inquiry) => update({ inquiry })}
-              onAnalyzed={(spec) => {
+              onAnalyzed={(spec, isDemo) => {
                 // 새 분석 결과가 나오면 이후 단계는 모두 초기화
-                setState((s) => ({ ...emptyState, krwPerUsd: s.krwPerUsd, inquiry: s.inquiry, spec }));
+                setState((s) => ({ ...emptyState, krwPerUsd: s.krwPerUsd, inquiry: s.inquiry, spec, isDemo }));
               }}
             />
           </div>
@@ -132,8 +136,10 @@ export function Workflow() {
           inquiry={state.inquiry}
           spec={state.spec}
           email={state.email}
-          isDemo={state.isDemo}
-          onEmailChange={(email) => update({ email })}
+          isDemo={state.emailIsDemo}
+          onEmailChange={(email, demo) =>
+            update(demo === undefined ? { email } : { email, emailIsDemo: demo })
+          }
           onBack={() => goTo(0)}
           onNext={() => goTo(2)}
         />

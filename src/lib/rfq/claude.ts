@@ -46,6 +46,18 @@ export async function callClaude<T>({
   return response.parsed_output as T;
 }
 
+/** API 키가 없거나 잘못되어 AI를 쓸 수 없는 경우인지 */
+export function isCredentialError(error: unknown): boolean {
+  if (error instanceof Anthropic.AuthenticationError || error instanceof Anthropic.PermissionDeniedError) {
+    return true;
+  }
+  return (
+    !(error instanceof Anthropic.APIError) &&
+    error instanceof Error &&
+    /api key|apikey|credentials|authentication/i.test(error.message)
+  );
+}
+
 export function toUserMessage(error: unknown): string {
   if (error instanceof AiError) return error.message;
   if (error instanceof Anthropic.AuthenticationError) {

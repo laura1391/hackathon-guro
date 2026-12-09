@@ -89,8 +89,11 @@ export type ReplyEmail = z.infer<typeof ReplyEmailSchema>;
 /** 확인이 필요한 항목(정보 없음 또는 확인 필요) 목록 — 필수 항목만 */
 export type OpenItem = {
   scope: string; // "제품 1" | "거래 조건"
+  productIndex: number | null; // 거래 조건이면 null
+  key: ProductFieldKey | CommercialFieldKey;
   label: string;
   status: Exclude<FieldStatus, "provided">;
+  value: string | null;
   note: string | null;
 };
 
@@ -101,14 +104,14 @@ export function listOpenItems(spec: RfqAnalysis): OpenItem[] {
     for (const f of PRODUCT_FIELDS) {
       const field = product[f.key];
       if (f.required && field.status !== "provided") {
-        items.push({ scope, label: f.label, status: field.status, note: field.note });
+        items.push({ scope, productIndex: i, key: f.key, label: f.label, status: field.status, value: field.value, note: field.note });
       }
     }
   });
   for (const f of COMMERCIAL_FIELDS) {
     const field = spec.commercial[f.key];
     if (f.required && field.status !== "provided") {
-      items.push({ scope: "거래 조건", label: f.label, status: field.status, note: field.note });
+      items.push({ scope: "거래 조건", productIndex: null, key: f.key, label: f.label, status: field.status, value: field.value, note: field.note });
     }
   }
   return items;

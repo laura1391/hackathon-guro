@@ -18,7 +18,8 @@ export function EmailStep({
   spec: RfqAnalysis;
   email: ReplyEmail | null;
   isDemo: boolean;
-  onEmailChange: (email: ReplyEmail) => void;
+  /** demo: AI 대신 템플릿으로 작성된 이메일인지 (사용자 수정 시에는 지정하지 않음) */
+  onEmailChange: (email: ReplyEmail, demo?: boolean) => void;
   onBack: () => void;
   onNext: () => void;
 }) {
@@ -32,7 +33,7 @@ export function EmailStep({
     setError(null);
     startTransition(async () => {
       const result = await createReplyEmail(inquiry, spec);
-      if (result.ok) onEmailChange(result.data);
+      if (result.ok) onEmailChange(result.data, result.demo);
       else setError(result.message);
     });
   }
@@ -55,7 +56,7 @@ export function EmailStep({
         }
         actions={
           <>
-            {isDemo && email && <Badge tone="info">예시 결과</Badge>}
+            {isDemo && email && <Badge tone="info">데모 결과</Badge>}
             {isFollowUp ? (
               <Badge tone="missing">확인 필요 {openItems.length}건</Badge>
             ) : (

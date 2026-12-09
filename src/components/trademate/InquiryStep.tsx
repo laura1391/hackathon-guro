@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { analyzeInquiry } from "@/app/actions";
 import type { RfqAnalysis } from "@/lib/rfq/schema";
-import { SAMPLE_INQUIRIES } from "./samples";
+import { SAMPLE_INQUIRIES } from "@/lib/rfq/samples";
 import { Button, Card, ErrorMessage } from "./ui";
 
 export function InquiryStep({
@@ -13,7 +13,7 @@ export function InquiryStep({
 }: {
   inquiry: string;
   onInquiryChange: (v: string) => void;
-  onAnalyzed: (spec: RfqAnalysis) => void;
+  onAnalyzed: (spec: RfqAnalysis, demo: boolean) => void;
 }) {
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -22,7 +22,7 @@ export function InquiryStep({
     setError(null);
     startTransition(async () => {
       const result = await analyzeInquiry(inquiry);
-      if (result.ok) onAnalyzed(result.data);
+      if (result.ok) onAnalyzed(result.data, result.demo);
       else setError(result.message);
     });
   }
