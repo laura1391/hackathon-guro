@@ -424,91 +424,135 @@ export function QuoteStep({
         actions={<Badge tone="info">원가 · 마진 미포함</Badge>}
       >
         <div className="overflow-x-auto rounded-lg bg-slate-200/70 p-3 sm:p-6">
-          <article className="mx-auto min-w-[40rem] max-w-3xl bg-white p-8 text-[13px] text-slate-800 shadow-lg">
-            <header className="flex items-start justify-between gap-6">
+          {/* 색은 PDF(src/lib/quote/pdf.tsx QUOTE_COLORS)와 같다: 네이비 #0c1a36 · #1d3c72, 포인트 #0ea5e9 */}
+          <article className="mx-auto min-w-[40rem] max-w-3xl overflow-hidden rounded-sm bg-white text-[13px] text-[#0f172a] shadow-xl">
+            <header className="flex items-end justify-between gap-6 bg-[#0c1a36] px-8 pt-7 pb-6">
               <div>
                 {logo && (
-                  // eslint-disable-next-line @next/next/no-img-element -- 사용자가 올린 data URL 미리보기
-                  <img src={logo} alt="" className="mb-2 max-h-12 max-w-[10rem] object-contain" />
+                  <span className="mb-3 inline-block rounded bg-white p-1.5">
+                    {/* eslint-disable-next-line @next/next/no-img-element -- 사용자가 올린 data URL 미리보기 */}
+                    <img src={logo} alt="" className="max-h-10 max-w-[9rem] object-contain" />
+                  </span>
                 )}
-                <h3 className="text-2xl font-bold tracking-[0.15em] text-slate-900">QUOTATION</h3>
+                <h3 className="text-3xl font-bold tracking-[0.2em] text-white">QUOTATION</h3>
+                <p className="mt-1 text-xs tracking-wider text-[#bae6fd]">No. {meta.quoteNo}</p>
               </div>
-              <div className="text-right text-xs leading-relaxed text-slate-600">
-                <p className="text-sm font-semibold text-slate-900">{meta.sellerName || "-"}</p>
+              <div className="max-w-[16rem] text-right text-xs leading-relaxed text-slate-300">
+                <p className="text-sm font-semibold text-white">{meta.sellerName || "-"}</p>
                 <p>{meta.sellerAddress}</p>
                 <p>{meta.sellerContact}</p>
               </div>
             </header>
-            <div className="mt-6 grid grid-cols-2 gap-4">
-              <div className="rounded border border-slate-200 p-3">
-                <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">To</p>
-                <p className="mt-1 font-semibold">{meta.buyerCompany || "-"}</p>
-                {meta.buyerContact && <p className="text-xs">Attn: {meta.buyerContact}</p>}
-                {meta.buyerCountry && <p className="text-xs">{meta.buyerCountry}</p>}
+            <div className="h-1 bg-[#0ea5e9]" />
+
+            <div className="px-8 pt-6 pb-8">
+              <div className="grid grid-cols-2 gap-4">
+                <div className="rounded-sm border-l-[3px] border-[#1d3c72] bg-[#eef3fa] px-3.5 py-3">
+                  <p className="text-[10px] font-bold tracking-[0.15em] text-[#1d3c72]">BILL TO</p>
+                  <p className="mt-1 text-[15px] font-bold text-[#0c1a36]">{meta.buyerCompany || "-"}</p>
+                  {meta.buyerContact && <p className="text-xs">Attn: {meta.buyerContact}</p>}
+                  {meta.buyerCountry && <p className="text-xs">{meta.buyerCountry}</p>}
+                </div>
+                <div className="rounded-sm border-l-[3px] border-[#1d3c72] bg-[#eef3fa] px-3.5 py-3 text-xs leading-relaxed">
+                  <p className="text-[10px] font-bold tracking-[0.15em] text-[#1d3c72]">QUOTATION DETAILS</p>
+                  <dl className="mt-1 grid grid-cols-[6rem_1fr]">
+                    {[
+                      ["Quotation No.", meta.quoteNo],
+                      ["Date", meta.date],
+                      ["Valid Until", meta.validUntil],
+                      ["Incoterms", meta.incoterms || "-"],
+                    ].map(([k, v]) => (
+                      <div key={k} className="contents">
+                        <dt className="text-[#64748b]">{k}</dt>
+                        <dd className="font-semibold text-[#0c1a36]">{v}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                </div>
               </div>
-              <div className="rounded border border-slate-200 p-3 text-xs leading-relaxed">
-                <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Quotation Details</p>
-                <p className="mt-1">Quotation No.: {meta.quoteNo}</p>
-                <p>Date: {meta.date}</p>
-                <p>Valid Until: {meta.validUntil}</p>
+
+              <table className="mt-6 w-full border border-[#dbe3ef]">
+                <thead className="bg-[#0c1a36] text-left text-xs text-white">
+                  <tr>
+                    <th className="p-2.5 font-semibold">No.</th>
+                    <th className="p-2.5 font-semibold">Description</th>
+                    <th className="p-2.5 text-right font-semibold">Q&apos;ty</th>
+                    <th className="p-2.5 text-right font-semibold">Unit Price ({quoteCurrency})</th>
+                    <th className="p-2.5 text-right font-semibold">Amount ({quoteCurrency})</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {items.map((item, i) => (
+                    <tr key={i} className={`border-t border-[#dbe3ef] align-top ${i % 2 === 1 ? "bg-[#f6f9fc]" : ""}`}>
+                      <td className="p-2.5 font-bold text-[#0ea5e9]">{String(i + 1).padStart(2, "0")}</td>
+                      <td className="p-2.5">
+                        <p className="font-bold text-[#0c1a36]">{item.description}</p>
+                        {item.specLines.map((l) => (
+                          <p key={l} className="text-xs text-[#64748b]">
+                            {l}
+                          </p>
+                        ))}
+                      </td>
+                      <td className="p-2.5 text-right tabular-nums">
+                        {item.quantity.toLocaleString()} {item.unit}
+                      </td>
+                      <td className="p-2.5 text-right tabular-nums">{plain(item.unitPrice)}</td>
+                      <td className="p-2.5 text-right font-semibold text-[#0c1a36] tabular-nums">{plain(item.unitPrice * item.quantity)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+
+              <div className="mt-3 flex justify-end">
+                <div className="min-w-[17rem] rounded border-b-[3px] border-[#0ea5e9] bg-[#0c1a36] px-5 py-3 text-right">
+                  <p className="text-[10px] tracking-[0.12em] text-[#bae6fd]">TOTAL AMOUNT ({meta.incoterms || "-"})</p>
+                  <p className="mt-0.5 text-xl font-bold text-white tabular-nums">
+                    {quoteCurrency} {plain(total)}
+                  </p>
+                </div>
+              </div>
+
+              <section className="mt-6">
+                <h4 className="inline-block border-b-2 border-[#0ea5e9] pb-1 text-[11px] font-bold tracking-[0.15em] text-[#0c1a36]">
+                  TERMS AND CONDITIONS
+                </h4>
+                <dl className="mt-1 text-xs">
+                  {[
+                    ["Price Terms", meta.incoterms || "-"],
+                    ["Payment Terms", meta.paymentTerms || "-"],
+                    ["Delivery", meta.delivery || "-"],
+                    ["Validity", `This quotation is valid until ${meta.validUntil}.`],
+                    ["Currency", quoteCurrency === "USD" ? "US Dollars (USD)" : "Korean Won (KRW)"],
+                  ].map(([k, v]) => (
+                    <div key={k} className="grid grid-cols-[8rem_1fr] border-b border-[#dbe3ef] py-1.5">
+                      <dt className="font-semibold text-[#1d3c72]">{k}</dt>
+                      <dd>{v}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </section>
+
+              {meta.notes.trim() && (
+                <section className="mt-5">
+                  <h4 className="inline-block border-b-2 border-[#0ea5e9] pb-1 text-[11px] font-bold tracking-[0.15em] text-[#0c1a36]">
+                    REMARKS
+                  </h4>
+                  <p className="mt-2 whitespace-pre-line rounded-sm bg-[#f6f9fc] p-2.5 text-xs">{meta.notes}</p>
+                </section>
+              )}
+
+              <div className="mt-8 flex justify-end">
+                <div className="w-52 border-t border-[#0c1a36] pt-1.5 text-center text-xs">
+                  <p className="text-[#64748b]">Authorized Signature</p>
+                  <p className="font-semibold">{meta.sellerName || "-"}</p>
+                </div>
               </div>
             </div>
-            <table className="mt-6 w-full border border-slate-200">
-              <thead className="bg-slate-100 text-left text-xs">
-                <tr>
-                  <th className="p-2 font-semibold">No.</th>
-                  <th className="p-2 font-semibold">Description</th>
-                  <th className="p-2 text-right font-semibold">Q&apos;ty</th>
-                  <th className="p-2 text-right font-semibold">Unit Price ({quoteCurrency})</th>
-                  <th className="p-2 text-right font-semibold">Amount ({quoteCurrency})</th>
-                </tr>
-              </thead>
-              <tbody>
-                {items.map((item, i) => (
-                  <tr key={i} className="border-t border-slate-200 align-top">
-                    <td className="p-2">{i + 1}</td>
-                    <td className="p-2">
-                      <p className="font-semibold">{item.description}</p>
-                      {item.specLines.map((l) => (
-                        <p key={l} className="text-xs text-slate-500">
-                          {l}
-                        </p>
-                      ))}
-                    </td>
-                    <td className="p-2 text-right tabular-nums">
-                      {item.quantity.toLocaleString()} {item.unit}
-                    </td>
-                    <td className="p-2 text-right tabular-nums">{plain(item.unitPrice)}</td>
-                    <td className="p-2 text-right tabular-nums">{plain(item.unitPrice * item.quantity)}</td>
-                  </tr>
-                ))}
-              </tbody>
-              <tfoot>
-                <tr className="border-t border-slate-200 bg-slate-50">
-                  <td colSpan={5} className="p-2 text-right font-bold">
-                    TOTAL ({meta.incoterms || "-"}): {quoteCurrency} {plain(total)}
-                  </td>
-                </tr>
-              </tfoot>
-            </table>
-            <dl className="mt-6 grid grid-cols-[8rem_1fr] gap-y-1.5 text-xs">
-              <dt className="font-semibold">Price Terms</dt>
-              <dd>{meta.incoterms || "-"}</dd>
-              <dt className="font-semibold">Payment Terms</dt>
-              <dd>{meta.paymentTerms || "-"}</dd>
-              <dt className="font-semibold">Delivery</dt>
-              <dd>{meta.delivery || "-"}</dd>
-              <dt className="font-semibold">Validity</dt>
-              <dd>This quotation is valid until {meta.validUntil}.</dd>
-              <dt className="font-semibold">Currency</dt>
-              <dd>{quoteCurrency === "USD" ? "US Dollars (USD)" : "Korean Won (KRW)"}</dd>
-              {meta.notes.trim() && (
-                <>
-                  <dt className="font-semibold">Remarks</dt>
-                  <dd className="whitespace-pre-line">{meta.notes}</dd>
-                </>
-              )}
-            </dl>
+
+            <footer className="flex items-center justify-between border-t-2 border-[#0ea5e9] bg-[#0c1a36] px-8 py-2.5 text-[11px] text-slate-300">
+              <span>Thank you for your inquiry. We look forward to working with you.</span>
+              <span>{meta.quoteNo}</span>
+            </footer>
           </article>
         </div>
       </Card>

@@ -65,7 +65,7 @@ function isActive(pathname: string, href: string) {
 
 function Brand() {
   return (
-    <Link href="/" className="flex items-center gap-2.5">
+    <Link href="/" className="no-hover-lift flex items-center gap-2.5">
       <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-gradient-to-br from-sky-400 to-blue-600 text-white shadow-lg shadow-sky-500/20">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} className="h-5 w-5" aria-hidden>
           <circle cx="12" cy="12" r="9" />
@@ -74,7 +74,7 @@ function Brand() {
       </span>
       <span className="leading-tight">
         <span className="block text-sm font-bold tracking-tight text-white">TradeMate AI</span>
-        <span className="block text-[11px] text-slate-400">Global Trade Quotation</span>
+        <span className="block whitespace-nowrap text-[9.5px] font-medium tracking-[0.02em] text-slate-400">AI EXPORT QUOTATION MANAGEMENT</span>
       </span>
     </Link>
   );

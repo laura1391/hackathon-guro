@@ -12,34 +12,117 @@ const amount = (n: number, currency: Currency) =>
     ? n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
     : Math.round(n).toLocaleString("en-US");
 
+/** 견적서 색 (화면 미리보기 QuoteStep과 같은 값) — 네이비 + 하늘색 포인트 */
+export const QUOTE_COLORS = {
+  navy: "#0c1a36",
+  navy2: "#1d3c72",
+  accent: "#0ea5e9",
+  accentLight: "#bae6fd",
+  tint: "#eef3fa",
+  zebra: "#f6f9fc",
+  border: "#dbe3ef",
+  muted: "#64748b",
+  ink: "#0f172a",
+} as const;
+const C = QUOTE_COLORS;
+
 const s = StyleSheet.create({
-  page: { padding: 40, fontSize: 9, fontFamily: "Helvetica", color: "#18181b" },
-  header: { flexDirection: "row", justifyContent: "space-between", marginBottom: 24 },
-  title: { fontSize: 22, fontFamily: "Helvetica-Bold", letterSpacing: 2 },
-  brand: { gap: 8 },
-  logo: { maxWidth: 160, maxHeight: 48, objectFit: "contain", objectPosition: "left" },
-  seller: { textAlign: "right", lineHeight: 1.4 },
-  sellerName: { fontSize: 11, fontFamily: "Helvetica-Bold" },
-  infoRow: { flexDirection: "row", gap: 16, marginBottom: 16 },
-  box: { flex: 1, border: "1pt solid #d4d4d8", padding: 8, lineHeight: 1.5 },
-  boxTitle: { fontFamily: "Helvetica-Bold", fontSize: 8, color: "#52525b", marginBottom: 4 },
+  page: { paddingBottom: 56, fontSize: 9, fontFamily: "Helvetica", color: C.ink },
+  /* 상단 네이비 띠 */
+  band: {
+    backgroundColor: C.navy,
+    paddingHorizontal: 40,
+    paddingTop: 26,
+    paddingBottom: 22,
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "flex-end",
+  },
+  stripe: { height: 4, backgroundColor: C.accent },
+  logoTile: { backgroundColor: "#ffffff", borderRadius: 4, padding: 4, marginBottom: 10, alignSelf: "flex-start" },
+  logo: { maxWidth: 150, maxHeight: 40, objectFit: "contain", objectPosition: "left" },
+  title: { fontSize: 26, fontFamily: "Helvetica-Bold", letterSpacing: 4, color: "#ffffff" },
+  titleSub: { marginTop: 4, color: C.accentLight, fontSize: 9, letterSpacing: 1 },
+  seller: { textAlign: "right", color: "#cbd5e1", maxWidth: 230, gap: 2 },
+  sellerName: { fontSize: 12, fontFamily: "Helvetica-Bold", color: "#ffffff", marginBottom: 2 },
+  body: { paddingHorizontal: 40, paddingTop: 22 },
+  /* 받는 사람 · 견적 정보 */
+  infoRow: { flexDirection: "row", gap: 14, marginBottom: 18 },
+  box: {
+    flex: 1,
+    backgroundColor: C.tint,
+    borderLeft: `3pt solid ${C.navy2}`,
+    borderRadius: 3,
+    paddingVertical: 9,
+    paddingHorizontal: 11,
+    gap: 2,
+  },
+  boxTitle: { fontFamily: "Helvetica-Bold", fontSize: 7.5, color: C.navy2, letterSpacing: 1.2, marginBottom: 3 },
+  buyer: { fontFamily: "Helvetica-Bold", fontSize: 11, color: C.navy },
+  kv: { flexDirection: "row" },
+  kvLabel: { width: 72, color: C.muted },
+  kvValue: { flex: 1, fontFamily: "Helvetica-Bold", color: C.navy },
   bold: { fontFamily: "Helvetica-Bold" },
-  table: { border: "1pt solid #a1a1aa", marginBottom: 16 },
-  th: { flexDirection: "row", backgroundColor: "#f4f4f5", borderBottom: "1pt solid #a1a1aa", fontFamily: "Helvetica-Bold" },
-  tr: { flexDirection: "row", borderBottom: "0.5pt solid #e4e4e7" },
-  cell: { padding: 6 },
+  /* 품목 표 */
+  table: { marginBottom: 12, border: `0.75pt solid ${C.border}` },
+  th: { flexDirection: "row", backgroundColor: C.navy, color: "#ffffff", fontFamily: "Helvetica-Bold", fontSize: 8, letterSpacing: 0.3 },
+  tr: { flexDirection: "row", borderTop: `0.5pt solid ${C.border}` },
+  cell: { paddingVertical: 7, paddingHorizontal: 7 },
   cNo: { width: "6%" },
   cDesc: { width: "49%" },
   cQty: { width: "13%", textAlign: "right" },
   cPrice: { width: "16%", textAlign: "right" },
   cAmt: { width: "16%", textAlign: "right" },
-  specLine: { color: "#52525b", marginTop: 2 },
-  totalRow: { flexDirection: "row", justifyContent: "flex-end", padding: 6, backgroundColor: "#f4f4f5" },
-  terms: { lineHeight: 1.6, marginBottom: 16 },
-  termRow: { flexDirection: "row" },
-  termLabel: { width: 110, fontFamily: "Helvetica-Bold" },
-  footer: { marginTop: 32, flexDirection: "row", justifyContent: "flex-end" },
-  sign: { width: 200, borderTop: "1pt solid #18181b", paddingTop: 4, textAlign: "center" },
+  no: { fontFamily: "Helvetica-Bold", color: C.accent },
+  desc: { fontFamily: "Helvetica-Bold", color: C.navy, fontSize: 10 },
+  specLine: { color: C.muted, marginTop: 2 },
+  amt: { fontFamily: "Helvetica-Bold", color: C.navy },
+  /* 합계 */
+  totalWrap: { flexDirection: "row", justifyContent: "flex-end", marginBottom: 20 },
+  total: {
+    backgroundColor: C.navy,
+    borderRadius: 4,
+    paddingVertical: 10,
+    paddingHorizontal: 16,
+    minWidth: 230,
+    borderBottom: `3pt solid ${C.accent}`,
+  },
+  totalLabel: { color: C.accentLight, fontSize: 8, letterSpacing: 1, textAlign: "right" },
+  totalValue: { color: "#ffffff", fontSize: 16, fontFamily: "Helvetica-Bold", textAlign: "right", marginTop: 3 },
+  /* 조건 */
+  section: { marginBottom: 16 },
+  sectionTitle: {
+    fontFamily: "Helvetica-Bold",
+    fontSize: 8.5,
+    color: C.navy,
+    letterSpacing: 1.2,
+    paddingBottom: 4,
+    marginBottom: 4,
+    borderBottom: `1.5pt solid ${C.accent}`,
+    alignSelf: "flex-start",
+  },
+  termRow: { flexDirection: "row", paddingVertical: 4, borderBottom: `0.5pt solid ${C.border}` },
+  termLabel: { width: 110, fontFamily: "Helvetica-Bold", color: C.navy2 },
+  remarks: { backgroundColor: C.zebra, padding: 8, borderRadius: 3 },
+  signWrap: { marginTop: 26, flexDirection: "row", justifyContent: "flex-end" },
+  sign: { width: 200, borderTop: `1pt solid ${C.navy}`, paddingTop: 5, textAlign: "center", gap: 2 },
+  signLabel: { color: C.muted, fontSize: 8 },
+  /* 하단 띠 (모든 페이지) */
+  footer: {
+    position: "absolute",
+    bottom: 0,
+    left: 0,
+    right: 0,
+    height: 34,
+    backgroundColor: C.navy,
+    borderTop: `2pt solid ${C.accent}`,
+    paddingHorizontal: 40,
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    color: "#cbd5e1",
+    fontSize: 7.5,
+  },
 });
 
 /**
@@ -71,11 +154,16 @@ export function QuoteDocument({
   return (
     <Document title={`Quotation ${meta.quoteNo}`} author={meta.sellerName}>
       <Page size="A4" style={s.page}>
-        <View style={s.header}>
-          <View style={s.brand}>
-            {/* eslint-disable-next-line jsx-a11y/alt-text -- react-pdf Image에는 alt 속성이 없다 */}
-            {logo ? <Image src={logo} style={s.logo} /> : null}
+        <View style={s.band}>
+          <View>
+            {logo ? (
+              <View style={s.logoTile}>
+                {/* eslint-disable-next-line jsx-a11y/alt-text -- react-pdf Image에는 alt 속성이 없다 */}
+                <Image src={logo} style={s.logo} />
+              </View>
+            ) : null}
             <Text style={s.title}>QUOTATION</Text>
+            <Text style={s.titleSub}>No. {meta.quoteNo}</Text>
           </View>
           <View style={s.seller}>
             <Text style={s.sellerName}>{meta.sellerName}</Text>
@@ -83,77 +171,97 @@ export function QuoteDocument({
             <Text>{meta.sellerContact}</Text>
           </View>
         </View>
+        <View style={s.stripe} />
 
-        <View style={s.infoRow}>
-          <View style={s.box}>
-            <Text style={s.boxTitle}>TO</Text>
-            <Text style={s.bold}>{meta.buyerCompany || "-"}</Text>
-            {meta.buyerContact ? <Text>Attn: {meta.buyerContact}</Text> : null}
-            {meta.buyerCountry ? <Text>{meta.buyerCountry}</Text> : null}
+        <View style={s.body}>
+          <View style={s.infoRow}>
+            <View style={s.box}>
+              <Text style={s.boxTitle}>BILL TO</Text>
+              <Text style={s.buyer}>{meta.buyerCompany || "-"}</Text>
+              {meta.buyerContact ? <Text>Attn: {meta.buyerContact}</Text> : null}
+              {meta.buyerCountry ? <Text>{meta.buyerCountry}</Text> : null}
+            </View>
+            <View style={s.box}>
+              <Text style={s.boxTitle}>QUOTATION DETAILS</Text>
+              {[
+                ["Quotation No.", meta.quoteNo],
+                ["Date", meta.date],
+                ["Valid Until", meta.validUntil],
+                ["Incoterms", meta.incoterms || "-"],
+              ].map(([k, v]) => (
+                <View key={k} style={s.kv}>
+                  <Text style={s.kvLabel}>{k}</Text>
+                  <Text style={s.kvValue}>{v}</Text>
+                </View>
+              ))}
+            </View>
           </View>
-          <View style={s.box}>
-            <Text style={s.boxTitle}>QUOTATION DETAILS</Text>
-            <Text>Quotation No.: {meta.quoteNo}</Text>
-            <Text>Date: {meta.date}</Text>
-            <Text>Valid Until: {meta.validUntil}</Text>
-          </View>
-        </View>
 
-        <View style={s.table}>
-          <View style={s.th}>
-            <Text style={[s.cell, s.cNo]}>No.</Text>
-            <Text style={[s.cell, s.cDesc]}>Description</Text>
-            <Text style={[s.cell, s.cQty]}>Q&apos;ty</Text>
-            <Text style={[s.cell, s.cPrice]}>Unit Price ({currency})</Text>
-            <Text style={[s.cell, s.cAmt]}>Amount ({currency})</Text>
-          </View>
-          {items.map((item, i) => (
-            <View key={i} style={s.tr} wrap={false}>
-              <Text style={[s.cell, s.cNo]}>{i + 1}</Text>
-              <View style={[s.cell, s.cDesc]}>
-                <Text style={s.bold}>{item.description}</Text>
-                {item.specLines.map((line, j) => (
-                  <Text key={j} style={s.specLine}>
-                    {line}
-                  </Text>
-                ))}
+          <View style={s.table}>
+            <View style={s.th}>
+              <Text style={[s.cell, s.cNo]}>No.</Text>
+              <Text style={[s.cell, s.cDesc]}>Description</Text>
+              <Text style={[s.cell, s.cQty]}>Q&apos;ty</Text>
+              <Text style={[s.cell, s.cPrice]}>Unit Price ({currency})</Text>
+              <Text style={[s.cell, s.cAmt]}>Amount ({currency})</Text>
+            </View>
+            {items.map((item, i) => (
+              <View key={i} style={[s.tr, i % 2 === 1 ? { backgroundColor: C.zebra } : {}]} wrap={false}>
+                <Text style={[s.cell, s.cNo, s.no]}>{String(i + 1).padStart(2, "0")}</Text>
+                <View style={[s.cell, s.cDesc]}>
+                  <Text style={s.desc}>{item.description}</Text>
+                  {item.specLines.map((line, j) => (
+                    <Text key={j} style={s.specLine}>
+                      {line}
+                    </Text>
+                  ))}
+                </View>
+                <Text style={[s.cell, s.cQty]}>
+                  {item.quantity.toLocaleString("en-US")} {item.unit}
+                </Text>
+                <Text style={[s.cell, s.cPrice]}>{money(item.unitPrice)}</Text>
+                <Text style={[s.cell, s.cAmt, s.amt]}>{money(item.unitPrice * item.quantity)}</Text>
               </View>
-              <Text style={[s.cell, s.cQty]}>
-                {item.quantity.toLocaleString("en-US")} {item.unit}
+            ))}
+          </View>
+
+          <View style={s.totalWrap} wrap={false}>
+            <View style={s.total}>
+              <Text style={s.totalLabel}>TOTAL AMOUNT ({meta.incoterms || "-"})</Text>
+              <Text style={s.totalValue}>
+                {currency} {money(total)}
               </Text>
-              <Text style={[s.cell, s.cPrice]}>{money(item.unitPrice)}</Text>
-              <Text style={[s.cell, s.cAmt]}>{money(item.unitPrice * item.quantity)}</Text>
             </View>
-          ))}
-          <View style={s.totalRow}>
-            <Text style={s.bold}>
-              TOTAL ({meta.incoterms || "-"}): {currency} {money(total)}
-            </Text>
+          </View>
+
+          <View style={s.section} wrap={false}>
+            <Text style={s.sectionTitle}>TERMS AND CONDITIONS</Text>
+            {terms.map(([label, value]) => (
+              <View key={label} style={s.termRow}>
+                <Text style={s.termLabel}>{label}</Text>
+                <Text style={{ flex: 1 }}>{value || "-"}</Text>
+              </View>
+            ))}
+          </View>
+
+          {meta.notes ? (
+            <View style={s.section} wrap={false}>
+              <Text style={s.sectionTitle}>REMARKS</Text>
+              <Text style={s.remarks}>{meta.notes}</Text>
+            </View>
+          ) : null}
+
+          <View style={s.signWrap} wrap={false}>
+            <View style={s.sign}>
+              <Text style={s.signLabel}>Authorized Signature</Text>
+              <Text style={s.bold}>{meta.sellerName}</Text>
+            </View>
           </View>
         </View>
 
-        <View style={s.terms}>
-          <Text style={[s.boxTitle, { marginBottom: 6 }]}>TERMS AND CONDITIONS</Text>
-          {terms.map(([label, value]) => (
-            <View key={label} style={s.termRow}>
-              <Text style={s.termLabel}>{label}</Text>
-              <Text style={{ flex: 1 }}>{value || "-"}</Text>
-            </View>
-          ))}
-        </View>
-
-        {meta.notes ? (
-          <View style={s.terms}>
-            <Text style={[s.boxTitle, { marginBottom: 6 }]}>REMARKS</Text>
-            <Text>{meta.notes}</Text>
-          </View>
-        ) : null}
-
-        <View style={s.footer}>
-          <View style={s.sign}>
-            <Text>Authorized Signature</Text>
-            <Text style={s.bold}>{meta.sellerName}</Text>
-          </View>
+        <View style={s.footer} fixed>
+          <Text>Thank you for your inquiry. We look forward to working with you.</Text>
+          <Text render={({ pageNumber, totalPages }) => `${meta.quoteNo} · ${pageNumber} / ${totalPages}`} />
         </View>
       </Page>
     </Document>
