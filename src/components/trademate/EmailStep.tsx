@@ -37,7 +37,7 @@ export function EmailStep({
   email: ReplyEmail | null;
   isDemo: boolean;
   emailType: EmailType;
-  /** 4단계에서 승인된 견적 요약 (승인 전에는 null) */
+  /** 5단계에서 승인된 견적 요약 (승인 전에는 null) */
   quote: QuoteSummary | null;
   onEmailTypeChange: (type: EmailType) => void;
   /** demo: AI 대신 템플릿으로 작성된 이메일인지 (사용자 수정 시에는 지정하지 않음) */
@@ -72,7 +72,7 @@ export function EmailStep({
   return (
     <div className="space-y-6">
       <Card
-        title="2. 영문 이메일 작성"
+        title="영문 회신 · 추가 문의 이메일"
         description="보낼 이메일 종류를 고르고, 꼭 넣을 내용이 있으면 메모에 적으세요. 초안만 만들며 발송은 하지 않습니다."
         actions={
           openItems.length > 0 ? (
@@ -108,7 +108,7 @@ export function EmailStep({
                     {t.label}
                   </span>
                   <span className="mt-1 text-xs text-zinc-500">
-                    {disabled ? "4단계에서 견적 금액을 승인하면 사용할 수 있습니다" : t.hint}
+                    {disabled ? "5단계에서 견적 금액을 승인하면 사용할 수 있습니다" : t.hint}
                   </span>
                 </label>
               );
@@ -182,9 +182,9 @@ export function EmailStep({
       )}
 
       <div className="flex flex-wrap justify-between gap-2">
-        <Button onClick={onBack}>← 사양 확인</Button>
+        <Button onClick={onBack}>← AI 분석 결과</Button>
         <Button variant="primary" onClick={onNext}>
-          다음: 원가 계산
+          다음: 원가표 불러오기 →
         </Button>
       </div>
     </div>

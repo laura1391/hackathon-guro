@@ -89,9 +89,11 @@ export type QuoteListItem = {
   copiedFromId: string | null;
   createdAt: string;
   updatedAt: string;
+  /** 고객 발송용 PDF가 함께 저장되었는지 */
+  hasPdf: boolean;
 };
 
-export type QuoteRecord = QuoteListItem & { snapshot: QuoteSnapshot; hasPdf: boolean };
+export type QuoteRecord = QuoteListItem & { snapshot: QuoteSnapshot };
 
 /** 스냅샷에서 목록용 요약값 계산 (서버에서 다시 계산해 저장 — 화면에서 보낸 합계는 믿지 않는다) */
 export function summarizeSnapshot(s: QuoteSnapshot) {

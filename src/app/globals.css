@@ -1,9 +1,13 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
+/*
+ * 디자인 방향 (spec 9): Modern Global Trade SaaS Dashboard
+ * 네이비 · 화이트 · 라이트 그레이 중심, 완료 = 초록, 누락 · 확인 필요 = 주황.
+ *
+ * 업무 화면은 밝은 테마 하나로 통일한다 (우주 배경 위 밝은 작업 패널).
+ * dark: 변형은 .dark 클래스에서만 켜지도록 바꿔, OS 다크 모드에서도 같은 화면을 보여준다.
+ */
+@custom-variant dark (&:where(.dark, .dark *));
 
 @theme inline {
   --color-background: var(--background);
@@ -12,15 +16,45 @@
   --font-mono: var(--font-geist-mono);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+/*
+ * 강조색(blue-*)을 네이비 계열로 바꾼다. 화면 곳곳의 primary 버튼 · 링크 · 포커스 · 정보 배지가
+ * 한 번에 브랜드 색을 따르게 하기 위함.
+ */
+@theme {
+  --color-blue-50: #eef3fa;
+  --color-blue-100: #dce6f4;
+  --color-blue-200: #bccde7;
+  --color-blue-300: #8fabd4;
+  --color-blue-400: #5f84bb;
+  --color-blue-500: #3a63a1;
+  --color-blue-600: #1d3c72;
+  --color-blue-700: #162f5c;
+  --color-blue-800: #112449;
+  --color-blue-900: #0c1a36;
+  --color-blue-950: #070f22;
+
+  --color-navy-900: #0a1530;
+  --color-navy-950: #050b1c;
+  --color-sky-glow: #7cc4ff;
+}
+
+:root {
+  --background: #050b1c;
+  --foreground: #0f172a;
+  color-scheme: light;
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-geist-sans), "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
+}
+
+/* 작업 패널: 우주 배경 위에 놓이는 밝은 업무 영역 */
+.work-panel {
+  /* 반투명: 카드 사이로 뒤의 지구가 흐리게 비친다 (카드 자체는 불투명 흰색) */
+  background: rgb(226 232 240 / 0.74);
+  box-shadow:
+    0 0 0 1px rgb(255 255 255 / 0.08),
+    0 30px 80px -20px rgb(2 6 23 / 0.7);
 }

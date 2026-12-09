@@ -51,7 +51,7 @@ export function PricingStep({
   return (
     <div className="space-y-6">
       <Card
-        title="4. 견적 단가 · 마진 산출"
+        title="견적 단가 · 마진 자동 계산"
         description={`제품별로 Gross Margin(판매가 기준) 또는 Markup(원가 기준)을 선택하세요. 견적 단가는 ${
           quoteCurrency === "USD" ? "1달러" : "1,000원"
         } 단위로 올림하며, 총 견적금액 = 견적 단가 × 수량입니다.`}
@@ -219,7 +219,7 @@ export function PricingStep({
                         {calc.marginPct < 0 ? "⚠ 견적 단가가 원가보다 낮습니다." : `⚠ 마진율이 ${LOW_MARGIN_PCT}% 미만입니다.`}
                       </Notice>
                     )}
-                    {calc.unitCostKrw === 0 && <Notice>원가가 0원입니다. 3단계에서 원가 항목을 입력하세요.</Notice>}
+                    {calc.unitCostKrw === 0 && <Notice>원가가 0원입니다. 위 원가 항목에 금액을 입력하세요.</Notice>}
                   </div>
                 </div>
                 <CostWarnings warnings={warnings[index] ?? []} />
@@ -279,10 +279,10 @@ export function PricingStep({
 
       <div className="flex flex-wrap justify-between gap-2">
         <Button onClick={onBack} disabled={approved}>
-          ← 원가 계산
+          ← 원가표 불러오기
         </Button>
         <Button variant="primary" onClick={onNext} disabled={!approved}>
-          다음: 견적서 PDF
+          다음: 영문 견적서 내용 확인 →
         </Button>
       </div>
     </div>

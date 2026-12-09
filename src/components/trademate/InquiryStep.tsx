@@ -72,7 +72,7 @@ export function InquiryStep({
 
   return (
     <Card
-      title="1. 바이어 문의 입력"
+      title="바이어 문의 입력"
       description="이메일 본문이나 RFQ 내용을 붙여넣거나, 바이어가 보낸 파일(PDF · Excel · CSV · 텍스트 · 이메일)을 올리세요."
     >
       <div className="mb-2 flex flex-wrap gap-1">

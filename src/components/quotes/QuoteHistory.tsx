@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useCallback, useEffect, useState } from "react";
 import { fetchTemplates } from "@/app/cost-tables/actions";
 import { fetchQuote, fetchQuotePdf, fetchQuotes, removeQuote } from "@/app/quotes/actions";
 import { formatKrw, formatMoney } from "@/lib/quote/calc";
@@ -14,16 +15,40 @@ import { buildInternalReport, calcAll, quoteFileName } from "@/lib/quote/report"
 import { PRICING_METHODS, type CostTemplate } from "@/lib/quote/types";
 import { CostLinesTable } from "@/components/costs/CostLinesTable";
 import { ChangeList, formatDateTime } from "@/components/costs/TemplateManager";
-import { Badge, Button, Card, ErrorMessage, inputClass, Modal, NumberInput } from "@/components/ui";
+import { Badge, Button, buttonClass, Card, ErrorMessage, inputClass, Modal, NumberInput } from "@/components/ui";
 
 const pct = (n: number) => `${n.toFixed(1)}%`;
 const signed = (n: number, fmt: (x: number) => string) => (n > 0 ? `+${fmt(n)}` : n < 0 ? `−${fmt(-n)}` : fmt(0));
+
+/** 저장된 고객용 PDF 다운로드. 실패하면 오류 메시지를 돌려준다 */
+async function downloadStoredPdf(id: string): Promise<string | null> {
+  const res = await fetchQuotePdf(id);
+  if (!res.ok) return res.message;
+  const bytes = Uint8Array.from(atob(res.data.data), (c) => c.charCodeAt(0));
+  saveBlob(new Blob([bytes], { type: "application/pdf" }), res.data.fileName);
+  return null;
+}
+
+/** 대시보드에서 넘어온 경우 (?open=id) 해당 견적 상세를 바로 연다 */
+function OpenParam({ onOpen }: { onOpen: (id: string) => void }) {
+  const params = useSearchParams();
+  const id = params.get("open");
+  const router = useRouter();
+  useEffect(() => {
+    if (id) {
+      onOpen(id);
+      router.replace("/quotes", { scroll: false });
+    }
+  }, [id, onOpen, router]);
+  return null;
+}
 
 export function QuoteHistory() {
   const [quotes, setQuotes] = useState<QuoteListItem[] | null>(null);
   const [query, setQuery] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
+  const [downloading, setDownloading] = useState<string | null>(null);
 
   const reload = useCallback(async (q?: string) => {
     const res = await fetchQuotes(q);
@@ -67,43 +92,74 @@ export function QuoteHistory() {
         {quotes === null && !error && <p className="text-sm text-zinc-500">불러오는 중…</p>}
         {quotes?.length === 0 && (
           <p className="text-sm text-zinc-500">
-            저장된 견적이 없습니다. <Link href="/" className="text-blue-600 underline">견적 작성</Link>에서 견적서를 만들어 보세요.
+            저장된 견적이 없습니다.{" "}
+            <Link href="/quotes/new" className="text-blue-600 underline">
+              신규 견적 작성
+            </Link>
+            에서 견적서를 만들어 보세요.
           </p>
         )}
         {quotes && quotes.length > 0 && (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[56rem] text-sm">
+            <table className="w-full min-w-[60rem] text-sm">
               <thead>
-                <tr className="border-b border-zinc-200 text-left text-xs text-zinc-500 dark:border-zinc-800">
-                  <th className="py-2 pr-2 font-medium">작성일</th>
-                  <th className="py-2 pr-2 font-medium">견적번호</th>
-                  <th className="py-2 pr-2 font-medium">바이어</th>
-                  <th className="py-2 pr-2 font-medium">제품 · 수량</th>
-                  <th className="py-2 pr-2 font-medium">조건</th>
-                  <th className="py-2 pr-2 text-right font-medium">견적 총액</th>
-                  <th className="py-2 pr-2 text-right font-medium">마진율</th>
+                <tr className="border-b border-zinc-200 text-left text-xs text-zinc-500">
+                  <th className="py-2 pr-3 font-medium">견적번호</th>
+                  <th className="py-2 pr-3 font-medium">바이어명</th>
+                  <th className="py-2 pr-3 font-medium">제품명</th>
+                  <th className="py-2 pr-3 text-right font-medium">수량</th>
+                  <th className="py-2 pr-3 text-right font-medium">견적 금액</th>
+                  <th className="py-2 pr-3 text-right font-medium">마진율</th>
+                  <th className="py-2 pr-3 font-medium">작성일</th>
+                  <th className="py-2 pr-3 text-center font-medium">PDF</th>
                   <th className="py-2" />
                 </tr>
               </thead>
               <tbody>
                 {quotes.map((q) => (
-                  <tr key={q.id} className="border-b border-zinc-100 dark:border-zinc-800">
-                    <td className="py-2 pr-2 text-xs text-zinc-500">{formatDateTime(q.createdAt)}</td>
-                    <td className="py-2 pr-2 font-medium">
-                      {q.quoteNo}
+                  <tr key={q.id} className="border-b border-zinc-100 hover:bg-slate-50">
+                    <td className="py-2.5 pr-3 font-medium">
+                      <button type="button" className="text-blue-700 hover:underline" onClick={() => setOpenId(q.id)}>
+                        {q.quoteNo}
+                      </button>
                       {q.copiedFromId && <span className="ml-1 text-xs text-zinc-400">(복사본)</span>}
                     </td>
-                    <td className="py-2 pr-2">
+                    <td className="py-2.5 pr-3">
                       {q.buyerCompany || "-"}
-                      {q.buyerCountry && <span className="text-xs text-zinc-500"> · {q.buyerCountry}</span>}
+                      {q.buyerCountry && <span className="block text-xs text-zinc-500">{q.buyerCountry}</span>}
                     </td>
-                    <td className="py-2 pr-2">{q.productSummary}</td>
-                    <td className="py-2 pr-2 text-xs text-zinc-500">
-                      {q.incoterms || "-"} · {q.currency} · ₩{q.krwPerUsd.toLocaleString()}/$
+                    <td className="py-2.5 pr-3">
+                      {q.productSummary}
+                      <span className="block text-xs text-zinc-500">
+                        {q.incoterms || "-"} · ₩{q.krwPerUsd.toLocaleString()}/$
+                      </span>
                     </td>
-                    <td className="py-2 pr-2 text-right tabular-nums">{formatMoney(q.total, q.currency)}</td>
-                    <td className="py-2 pr-2 text-right tabular-nums">{pct(q.marginPct)}</td>
-                    <td className="py-2 text-right">
+                    <td className="py-2.5 pr-3 text-right tabular-nums">{q.totalQuantity.toLocaleString()}</td>
+                    <td className="py-2.5 pr-3 text-right font-medium tabular-nums">{formatMoney(q.total, q.currency)}</td>
+                    <td className="py-2.5 pr-3 text-right tabular-nums">{pct(q.marginPct)}</td>
+                    <td className="py-2.5 pr-3 text-xs text-zinc-500">{formatDateTime(q.createdAt)}</td>
+                    <td className="py-2.5 pr-3 text-center">
+                      {q.hasPdf ? (
+                        <Button
+                          size="sm"
+                          title="저장된 고객 발송용 견적서 PDF 다운로드"
+                          disabled={downloading === q.id}
+                          onClick={async () => {
+                            setDownloading(q.id);
+                            const msg = await downloadStoredPdf(q.id);
+                            setDownloading(null);
+                            if (msg) setError(msg);
+                          }}
+                        >
+                          {downloading === q.id ? "…" : "⬇ PDF"}
+                        </Button>
+                      ) : (
+                        <span className="text-xs text-zinc-400" title="PDF 없이 저장된 견적">
+                          —
+                        </span>
+                      )}
+                    </td>
+                    <td className="py-2.5 text-right">
                       <Button size="sm" onClick={() => setOpenId(q.id)}>
                         상세 · 비교
                       </Button>
@@ -115,6 +171,10 @@ export function QuoteHistory() {
           </div>
         )}
       </Card>
+
+      <Suspense fallback={null}>
+        <OpenParam onOpen={setOpenId} />
+      </Suspense>
 
       {openId && (
         <QuoteDetail
@@ -168,11 +228,9 @@ function QuoteDetail({ id, onClose, onDeleted }: { id: string; onClose: () => vo
 
   async function downloadCustomer() {
     setBusy(true);
-    const res = await fetchQuotePdf(id);
+    const msg = await downloadStoredPdf(id);
     setBusy(false);
-    if (!res.ok) return setError(res.message);
-    const bytes = Uint8Array.from(atob(res.data.data), (c) => c.charCodeAt(0));
-    saveBlob(new Blob([bytes], { type: "application/pdf" }), quoteFileName(snap.meta, "customer"));
+    if (msg) setError(msg);
   }
 
   async function downloadInternal() {
@@ -208,11 +266,11 @@ function QuoteDetail({ id, onClose, onDeleted }: { id: string; onClose: () => vo
           <Button variant="danger" onClick={remove} className="mr-auto">
             삭제
           </Button>
-          <Link href={`/?quote=${id}&mode=copy`}>
-            <Button>복사해서 새 견적</Button>
+          <Link href={`/quotes/new?quote=${id}&mode=copy`} className={buttonClass("secondary")}>
+            복사해서 새 견적
           </Link>
-          <Link href={`/?quote=${id}`}>
-            <Button variant="primary">견적 불러오기</Button>
+          <Link href={`/quotes/new?quote=${id}`} className={buttonClass("primary")}>
+            견적 불러오기
           </Link>
         </>
       }

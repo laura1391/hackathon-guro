@@ -36,7 +36,7 @@ export async function fetchQuote(id: string): Promise<Result<QuoteRecord>> {
   });
 }
 
-export async function fetchQuotePdf(id: string): Promise<Result<{ data: string; quoteNo: string }>> {
+export async function fetchQuotePdf(id: string): Promise<Result<{ data: string; quoteNo: string; fileName: string }>> {
   return run(async () => {
     const pdf = await getQuotePdf(z.string().min(1).parse(id));
     if (!pdf) throw new QuoteError("저장된 PDF가 없습니다.");

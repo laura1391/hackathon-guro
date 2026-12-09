@@ -14,7 +14,12 @@ import { ChangeList, formatDateTime } from "@/components/costs/TemplateManager";
 import { Badge, Button, Card, ErrorMessage, inputClass, Modal, Notice, NumberInput } from "@/components/ui";
 import { sheetFromTemplate } from "./sheets";
 
+/**
+ * view = "load": STEP 4. 제품별 원가표 불러오기 (원가표 선택 · 수량 · 불러온 원가 확인)
+ * view = "edit": STEP 5. 원가 수정 및 자동 계산 (원가 항목 수정 · 누락 경고 · 기준 원가표 반영)
+ */
 export function CostStep({
+  view,
   spec,
   sheets,
   templates,
@@ -23,13 +28,15 @@ export function CostStep({
   onBack,
   onNext,
 }: {
+  view: "load" | "edit";
   spec: RfqAnalysis;
   sheets: CostSheet[];
   templates: CostTemplate[];
   onSheetsChange: (sheets: CostSheet[]) => void;
   onTemplatesChange: (templates: CostTemplate[]) => void;
-  onBack: () => void;
-  onNext: () => void;
+  /** 없으면 아래 이동 버튼을 그리지 않는다 (같은 단계의 다른 화면이 버튼을 가진 경우) */
+  onBack?: () => void;
+  onNext?: () => void;
 }) {
   const incoterms = spec.commercial.incoterms.value;
 
@@ -45,10 +52,17 @@ export function CostStep({
 
   return (
     <div className="space-y-6">
-      <Notice>
-        견적에서 수정한 원가는 <strong>이 견적에만</strong> 적용되며 기준 원가표는 바뀌지 않습니다. 기준 원가표를 바꾸려면
-        &lsquo;기준 원가표 업데이트&rsquo;에서 변경 내용을 확인하고 승인하세요.
-      </Notice>
+      {view === "load" ? (
+        <Notice>
+          제품 · 사양에 가장 가까운 기준 원가표를 자동으로 불러왔습니다. 원가표와 주문 수량을 확인하고, 금액 수정은 다음 단계에서
+          하세요.
+        </Notice>
+      ) : (
+        <Notice>
+          견적에서 수정한 원가는 <strong>이 견적에만</strong> 적용되며 기준 원가표는 바뀌지 않습니다. 기준 원가표를 바꾸려면
+          &lsquo;기준 원가표 업데이트&rsquo;에서 변경 내용을 확인하고 승인하세요.
+        </Notice>
+      )}
 
       {spec.products.map((product, index) => {
         const sheet = sheets[index];
@@ -56,6 +70,7 @@ export function CostStep({
         return (
           <ProductCostCard
             key={index}
+            view={view}
             index={index}
             total={spec.products.length}
             product={product}
@@ -68,17 +83,20 @@ export function CostStep({
         );
       })}
 
-      <div className="flex flex-wrap justify-between gap-2">
-        <Button onClick={onBack}>← 회신 이메일</Button>
-        <Button variant="primary" onClick={onNext}>
-          다음: 단가 · 마진 산출
-        </Button>
-      </div>
+      {onBack && onNext && (
+        <div className="flex flex-wrap justify-between gap-2">
+          <Button onClick={onBack}>← 누락 정보 확인</Button>
+          <Button variant="primary" onClick={onNext}>
+            다음: 원가 수정 및 자동 계산 →
+          </Button>
+        </div>
+      )}
     </div>
   );
 }
 
 function ProductCostCard({
+  view,
   index,
   total,
   product,
@@ -88,6 +106,7 @@ function ProductCostCard({
   onChange,
   refreshTemplates,
 }: {
+  view: "load" | "edit";
   index: number;
   total: number;
   product: ProductSpec;
@@ -179,19 +198,40 @@ function ProductCostCard({
 
   return (
     <Card
-      title={`3. 원가 계산${total > 1 ? ` — 제품 ${index + 1}` : ""}`}
+      title={`${view === "load" ? "기준 원가표" : "원가 항목"}${total > 1 ? ` — 제품 ${index + 1}` : ""}`}
       description={specSummary || "사양 정보 없음"}
       actions={
         <>
           <Badge tone="info">통화 {sheet.currency}</Badge>
-          <Button size="sm" onClick={() => setShowImport(true)}>
-            Excel 가져오기
-          </Button>
+          {view === "edit" && (
+            <Button size="sm" onClick={() => setShowImport(true)}>
+              Excel 가져오기
+            </Button>
+          )}
         </>
       }
     >
+      {view === "edit" && (
+        <div className="flex flex-wrap items-end justify-between gap-3 rounded-lg bg-slate-50 p-3">
+          <p className="text-xs text-slate-600">
+            기준 원가표: <strong className="text-slate-900">{template?.name ?? "없음 (직접 입력)"}</strong>
+            <span className="text-slate-400"> · 원가표를 바꾸려면 이전 단계(원가표 불러오기)로</span>
+          </p>
+          <label className="flex items-center gap-2 whitespace-nowrap text-xs font-medium text-slate-500">
+            주문 수량
+            <NumberInput
+              className="w-24"
+              min={1}
+              value={sheet.quantity}
+              onValueChange={(v) => onChange({ quantity: Math.max(1, Math.round(v)) })}
+            />
+          </label>
+        </div>
+      )}
+
       {/* spec 4-3. 기존 원가표 불러오기 */}
-      <div className="grid gap-4 rounded-md bg-zinc-50 p-4 sm:grid-cols-[1fr_10rem] dark:bg-zinc-950">
+      {view === "load" && (
+      <div className="grid gap-4 rounded-lg bg-slate-50 p-4 sm:grid-cols-[1fr_10rem]">
         <div>
           <label className="text-xs font-medium text-zinc-500" htmlFor={`table-${index}`}>
             기준 원가표 (제품 · 사양에 가장 가까운 원가표를 자동으로 불러왔습니다)
@@ -260,12 +300,13 @@ function ProductCostCard({
           <span className="mt-1 block font-normal">사양: {product.quantity.value ?? "정보 없음"}</span>
         </label>
       </div>
+      )}
 
       <p className="mt-4 text-xs text-zinc-500">
         <Badge tone="info">인코텀즈 {incoterms ?? "미정"}</Badge> {describeScope(incoterms)}
       </p>
 
-      {/* spec 5. 원가 항목 수정 및 자동 계산 */}
+      {/* spec 5. 원가 항목 수정 및 자동 계산 (불러오기 단계에서는 읽기 전용) */}
       <div className="mt-4">
         <CostLinesTable
           lines={sheet.lines}
@@ -273,6 +314,7 @@ function ProductCostCard({
           quantity={sheet.quantity}
           incoterms={incoterms}
           onChange={(lines) => onChange({ lines })}
+          readOnly={view === "load"}
         />
       </div>
 
@@ -280,7 +322,8 @@ function ProductCostCard({
       <CostWarnings warnings={warnings} />
 
       {/* 기준 원가표와 차이 · 반영 */}
-      <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-zinc-200 pt-4 dark:border-zinc-800">
+      {view === "edit" && (
+      <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-zinc-200 pt-4">
         {template ? (
           changes.length > 0 ? (
             <Badge tone="missing">기준 원가표와 다른 항목 {changes.length}건 (이 견적에만 적용)</Badge>
@@ -308,7 +351,8 @@ function ProductCostCard({
           새 원가표로 저장…
         </Button>
       </div>
-      {notice && <p className="mt-2 text-sm text-emerald-700 dark:text-emerald-300">{notice}</p>}
+      )}
+      {notice && <p className="mt-2 text-sm text-emerald-700">{notice}</p>}
 
       {showImport && (
         <ImportDialog

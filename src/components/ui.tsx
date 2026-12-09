@@ -14,11 +14,11 @@ export function Card({
   children: ReactNode;
 }) {
   return (
-    <section className="rounded-lg border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
+    <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
       <div className="mb-4 flex flex-wrap items-start justify-between gap-2">
         <div>
-          <h2 className="text-sm font-semibold">{title}</h2>
-          {description && <p className="mt-1 text-xs text-zinc-500">{description}</p>}
+          <h2 className="text-sm font-semibold text-slate-900">{title}</h2>
+          {description && <p className="mt-1 text-xs leading-relaxed text-slate-500">{description}</p>}
         </div>
         {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
       </div>
@@ -32,22 +32,21 @@ type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   size?: "sm" | "md";
 };
 
+const BUTTON_VARIANTS = {
+  primary: "bg-blue-600 text-white shadow-sm hover:bg-blue-700",
+  secondary: "border border-slate-300 bg-white text-slate-800 hover:bg-slate-50",
+  ghost: "text-slate-600 hover:bg-slate-100",
+  danger: "text-red-600 hover:bg-red-50",
+};
+const BUTTON_SIZES = { sm: "px-2.5 py-1 text-xs", md: "px-4 py-2 text-sm" };
+
+/** 버튼 모양 (링크를 버튼처럼 보이게 할 때도 사용) */
+export function buttonClass(variant: keyof typeof BUTTON_VARIANTS = "secondary", size: keyof typeof BUTTON_SIZES = "md") {
+  return `inline-flex items-center justify-center gap-1 rounded-md font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${BUTTON_VARIANTS[variant]} ${BUTTON_SIZES[size]}`;
+}
+
 export function Button({ variant = "secondary", size = "md", className = "", ...props }: ButtonProps) {
-  const variants = {
-    primary: "bg-blue-600 text-white hover:bg-blue-700",
-    secondary:
-      "border border-zinc-300 bg-white hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-900 dark:hover:bg-zinc-800",
-    ghost: "text-zinc-600 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800",
-    danger: "text-red-600 hover:bg-red-50 dark:hover:bg-red-950",
-  };
-  const sizes = { sm: "px-2.5 py-1 text-xs", md: "px-4 py-2 text-sm" };
-  return (
-    <button
-      type="button"
-      className={`rounded-md font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${variants[variant]} ${sizes[size]} ${className}`}
-      {...props}
-    />
-  );
+  return <button type="button" className={`${buttonClass(variant, size)} ${className}`} {...props} />;
 }
 
 export const inputClass =
@@ -85,7 +84,8 @@ export function Badge({
   const tones = {
     ok: "bg-emerald-100 text-emerald-800 dark:bg-emerald-900/60 dark:text-emerald-200",
     missing: "bg-orange-100 text-orange-800 dark:bg-orange-900/60 dark:text-orange-200",
-    warn: "bg-red-100 text-red-800 dark:bg-red-900/60 dark:text-red-200",
+    // 확인 필요: 누락(주황)과 같은 계열이되 테두리로 구분 (spec 9)
+    warn: "bg-amber-50 text-amber-900 ring-1 ring-inset ring-amber-400",
     info: "bg-blue-100 text-blue-800 dark:bg-blue-900/60 dark:text-blue-200",
   };
   return (
@@ -128,11 +128,11 @@ export function Modal({
     <div
       role="dialog"
       aria-modal="true"
-      className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/40 p-4 sm:p-8"
+      className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-950/60 p-3 backdrop-blur-sm sm:p-8"
       onKeyDown={(e) => e.key === "Escape" && onClose()}
     >
       <div
-        className={`w-full ${wide ? "max-w-5xl" : "max-w-xl"} rounded-lg bg-white shadow-xl dark:bg-zinc-900`}
+        className={`w-full ${wide ? "max-w-5xl" : "max-w-xl"} rounded-xl bg-white shadow-2xl`}
       >
         <div className="flex items-center justify-between border-b border-zinc-200 px-5 py-3 dark:border-zinc-800">
           <h2 className="text-sm font-semibold">{title}</h2>
