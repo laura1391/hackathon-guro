@@ -35,12 +35,13 @@ prisma/
   migrations/
 prisma.config.ts       # Prisma 설정 (DATABASE_URL, seed 등)
 src/
-  app/                 # 라우트 (page.tsx: Prisma 조회 + Server Action 예제)
+  app/                 # 라우트
   lib/prisma.ts        # PrismaClient 싱글톤 (서버 전용)
   generated/prisma/    # 생성된 Prisma Client (git 제외)
 ```
 
 ## 참고
 
-- `next.config.ts`에 `cacheComponents`가 켜져 있습니다. 서버 컴포넌트에서 DB를 조회할 때는 `await connection()` + `<Suspense>`로 감싸거나 `"use cache"`를 사용하세요 (`src/app/page.tsx` 참고).
+- 현재 페이지는 DB를 사용하지 않습니다 (Vercel에서는 SQLite를 쓸 수 없으므로, DB가 필요해지면 Postgres 등 호스팅 DB로 전환하세요).
+- `next.config.ts`에 `cacheComponents`가 켜져 있습니다. 서버 컴포넌트에서 DB를 조회할 때는 `await connection()` + `<Suspense>`로 감싸거나 `"use cache"`를 사용하세요 .
 - Postgres로 바꾸려면 `schema.prisma`의 provider, `DATABASE_URL`, `src/lib/prisma.ts`의 어댑터(`@prisma/adapter-pg`)를 교체하면 됩니다.
