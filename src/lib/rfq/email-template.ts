@@ -1,8 +1,16 @@
-import { listOpenItems, type OpenItem, type ProductSpec, type ReplyEmail, type RfqAnalysis } from "./schema";
+import {
+  listOpenItems,
+  type EmailRequest,
+  type OpenItem,
+  type ProductSpec,
+  type QuoteSummary,
+  type ReplyEmail,
+  type RfqAnalysis,
+} from "./schema";
 
 /**
- * AI 없이 만드는 영문 회신 이메일 (AI API 키가 없을 때의 데모용 대체).
- * 사용자가 검토한 사양과 확인 필요 항목으로 정해진 문장 틀을 채운다.
+ * AI 없이 정해진 문장 틀로 만드는 영문 이메일 (AI API 키가 없을 때의 데모용 대체).
+ * 가격·납기는 승인된 견적과 담당자 메모에 있는 값만 쓰고, 없으면 대괄호 자리표시자로 남긴다.
  */
 
 const EN_LABEL: Record<OpenItem["key"], string> = {
@@ -53,45 +61,131 @@ function question(item: OpenItem, multiProduct: boolean): string {
   return `${prefix}${label}: Please let us know your requirement.`;
 }
 
-export function buildTemplateEmail(spec: RfqAnalysis): ReplyEmail {
-  const open = listOpenItems(spec);
-  const multi = spec.products.length > 1;
-  const main = spec.products[0];
-  const subjectProduct = [main?.capacity.value, main?.product_type.value ?? main?.product_name].filter(Boolean).join(" ");
-  const qty = main?.quantity.value ? ` (${main.quantity.value})` : "";
+const money = (n: number, currency: QuoteSummary["currency"]) =>
+  currency === "USD"
+    ? `US$${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+    : `KRW ${Math.round(n).toLocaleString("en-US")}`;
 
-  const understood = spec.products.flatMap((p, i) =>
+const noteLines = (note: string): string[] => (note.trim() ? ["", note.trim()] : []);
+
+function quoteTerms(q: QuoteSummary): string[] {
+  return [
+    `- Total Amount: ${money(q.total, q.currency)} (${q.incoterms || "[price terms]"})`,
+    `- Payment Terms: ${q.paymentTerms || "[payment terms to be confirmed]"}`,
+    `- Delivery: ${q.delivery || "[lead time to be confirmed]"}`,
+    `- Validity: until ${q.validUntil}`,
+  ];
+}
+
+function quoteItems(q: QuoteSummary): string[] {
+  const multi = q.items.length > 1;
+  return q.items.map(
+    (item, i) =>
+      `${multi ? `${i + 1}. ` : "- "}${item.description}: ${item.quantity.toLocaleString("en-US")} ${item.unit} x ${money(
+        item.unitPrice,
+        q.currency,
+      )} = ${money(item.unitPrice * item.quantity, q.currency)}`,
+  );
+}
+
+function subjectProduct(spec: RfqAnalysis): string {
+  const main = spec.products[0];
+  const name = [main?.capacity.value, main?.product_type.value ?? main?.product_name].filter(Boolean).join(" ");
+  const qty = main?.quantity.value ? ` (${main.quantity.value})` : "";
+  return `${name || "Transformers"}${qty}`;
+}
+
+function understoodLines(spec: RfqAnalysis): string[] {
+  const multi = spec.products.length > 1;
+  const lines = spec.products.flatMap((p, i) =>
     multi ? [`Item ${i + 1}`, ...productSummary(p).map((l) => `  ${l}`)] : productSummary(p),
   );
-  if (spec.commercial.incoterms.value) understood.push(`- Price Terms: ${spec.commercial.incoterms.value}`);
+  if (spec.commercial.incoterms.value) lines.push(`- Price Terms: ${spec.commercial.incoterms.value}`);
+  return lines;
+}
 
-  const body = [
-    greeting(spec),
-    "",
-    "Thank you for your inquiry. We appreciate your interest in our products.",
-    "",
-    "We understand your requirements as follows:",
-    ...understood,
-    "",
-    ...(open.length > 0
-      ? [
-          "To prepare an accurate quotation, could you kindly confirm the following details?",
-          "",
-          ...open.map((item, i) => `${i + 1}. ${question(item, multi)}`),
-          "",
-          "Once we receive this information, we will send you our quotation promptly.",
-        ]
-      : ["We are now preparing our quotation based on the above and will send it to you shortly."]),
-    "",
-    "We look forward to hearing from you.",
-    "",
-    "Best regards,",
-    "[Your Name]",
-    "[Company Name]",
-  ].join("\n");
+export function buildTemplateEmail(spec: RfqAnalysis, req: EmailRequest): ReplyEmail {
+  const open = listOpenItems(spec);
+  const multi = spec.products.length > 1;
+  const product = subjectProduct(spec);
+  const q = req.quote;
+  let subject: string;
+  let lines: string[];
+
+  switch (req.type) {
+    case "missing":
+      subject = `Re: Inquiry for ${product} – Additional Information Required`;
+      lines = [
+        "Thank you for your inquiry. We appreciate your interest in our products.",
+        "",
+        "We understand your requirements as follows:",
+        ...understoodLines(spec),
+        "",
+        "To prepare an accurate quotation, could you kindly confirm the following details?",
+        "",
+        ...(open.length > 0
+          ? open.map((item, i) => `${i + 1}. ${question(item, multi)}`)
+          : ["1. [Please add the details to be confirmed]"]),
+        ...noteLines(req.note),
+        "",
+        "Once we receive this information, we will send you our quotation promptly.",
+      ];
+      break;
+    case "price_delivery":
+      subject = `Re: Price and Delivery for ${product}${q ? ` – Quotation ${q.quoteNo}` : ""}`;
+      lines = [
+        "Thank you for your continued interest in our products.",
+        "",
+        "Please find our price and delivery information below:",
+        "",
+        ...(q ? [...quoteItems(q), ...quoteTerms(q)] : ["[Price and delivery details]"]),
+        ...noteLines(req.note),
+        "",
+        "Please let us know if you would like to proceed or if you have any questions.",
+      ];
+      break;
+    case "quote_attached":
+      subject = q ? `Quotation ${q.quoteNo} for ${product}` : `Quotation for ${product}`;
+      lines = [
+        "Thank you for your inquiry.",
+        "",
+        `Please find attached our quotation${q ? ` (${q.attachmentName})` : ""} for your review.`,
+        ...(q ? ["", "Summary:", `- Quotation No.: ${q.quoteNo}`, ...quoteTerms(q)] : []),
+        ...noteLines(req.note),
+        "",
+        "Should you have any questions, please feel free to contact us.",
+      ];
+      break;
+    case "general":
+      subject = `Re: ${product}`;
+      lines = [req.note.trim() || "[Please write your message]"];
+      break;
+    case "ack":
+    default:
+      subject = `Re: Inquiry for ${product}`;
+      lines = [
+        "Thank you for your inquiry. We appreciate your interest in our products.",
+        "",
+        "We understand your requirements as follows:",
+        ...understoodLines(spec),
+        ...noteLines(req.note),
+        "",
+        "We are now preparing our quotation based on the above and will send it to you shortly.",
+      ];
+  }
 
   return {
-    subject: `Re: Inquiry for ${subjectProduct || "Transformers"}${qty}${open.length > 0 ? " – Additional Information Required" : ""}`,
-    body,
+    subject,
+    body: [
+      greeting(spec),
+      "",
+      ...lines,
+      "",
+      "We look forward to hearing from you.",
+      "",
+      "Best regards,",
+      "[Your Name]",
+      "[Company Name]",
+    ].join("\n"),
   };
 }

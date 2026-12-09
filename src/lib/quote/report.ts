@@ -1,4 +1,4 @@
-import type { ProductSpec, RfqAnalysis } from "@/lib/rfq/schema";
+import type { ProductSpec, QuoteSummary, RfqAnalysis } from "@/lib/rfq/schema";
 import { calcQuote, costWarnings, lineOrderTotal, linePerUnit, type QuoteCalc } from "./calc";
 import { diffLines } from "./diff";
 import { describeScope, isLineIncluded, lineStage, stageLabel } from "./incoterms";
@@ -76,6 +76,23 @@ export function buildQuoteItems(ctx: QuoteContext): QuoteItem[] {
       unitPrice: calcs[i]?.unitPrice ?? 0,
     };
   });
+}
+
+/** 이메일(가격·납기 회신, 견적서 첨부 안내)에 넣을 승인된 견적 요약 */
+export function buildQuoteSummary(ctx: QuoteContext, meta: QuoteMeta): QuoteSummary {
+  const items = buildQuoteItems(ctx);
+  return {
+    quoteNo: meta.quoteNo,
+    date: meta.date,
+    validUntil: meta.validUntil,
+    currency: ctx.quoteCurrency,
+    incoterms: meta.incoterms,
+    paymentTerms: meta.paymentTerms,
+    delivery: meta.delivery,
+    items: items.map((i) => ({ description: i.description, quantity: i.quantity, unit: i.unit, unitPrice: i.unitPrice })),
+    total: items.reduce((sum, i) => sum + i.unitPrice * i.quantity, 0),
+    attachmentName: `${meta.quoteNo}.pdf`,
+  };
 }
 
 // ─── 사내 관리용 원가 검토서 ───────────────────────────────────────────────

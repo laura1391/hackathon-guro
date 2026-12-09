@@ -62,6 +62,7 @@ export function QuoteStep({
   approvedAt,
   meta,
   onMetaChange,
+  onWriteEmail,
   onBack,
 }: {
   spec: RfqAnalysis;
@@ -72,6 +73,8 @@ export function QuoteStep({
   approvedAt: string | null;
   meta: QuoteMeta;
   onMetaChange: (meta: QuoteMeta) => void;
+  /** 견적서 첨부 안내 이메일 작성으로 이동 */
+  onWriteEmail: () => void;
   onBack: () => void;
 }) {
   const [busy, setBusy] = useState<"customer" | "internal" | null>(null);
@@ -213,8 +216,11 @@ export function QuoteStep({
         </div>
       </Card>
 
-      <div className="flex justify-start">
+      <div className="flex flex-wrap justify-between gap-2">
         <Button onClick={onBack}>← 단가 · 승인</Button>
+        <Button variant="primary" onClick={onWriteEmail}>
+          견적서 첨부 안내 이메일 작성 →
+        </Button>
       </div>
     </div>
   );

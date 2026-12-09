@@ -2,11 +2,12 @@
 
 import { useState } from "react";
 import { fetchTemplates } from "@/app/cost-tables/actions";
-import type { ReplyEmail, RfqAnalysis } from "@/lib/rfq/schema";
+import { defaultEmailType, type EmailType, type ReplyEmail, type RfqAnalysis } from "@/lib/rfq/schema";
 import type { CostSheet, CostTemplate, Currency } from "@/lib/quote/types";
-import type { QuoteMeta } from "@/lib/quote/report";
+import { buildQuoteSummary, type QuoteMeta } from "@/lib/quote/report";
 import { createInitialSheets } from "./sheets";
 import { DEMO_ANALYSIS, DEMO_EMAIL, DEMO_INQUIRY } from "@/lib/rfq/demo";
+import type { InquiryPdf } from "@/lib/rfq/files";
 import { InquiryStep } from "./InquiryStep";
 import { SpecStep } from "./SpecStep";
 import { EmailStep } from "./EmailStep";
@@ -14,16 +15,20 @@ import { CostStep } from "./CostStep";
 import { PricingStep } from "./PricingStep";
 import { QuoteStep, createInitialMeta } from "./QuoteStep";
 
-const STEPS = ["문의 입력 · AI 분석", "회신 이메일", "원가 계산", "단가 · 승인", "견적서 PDF"] as const;
+const STEPS = ["문의 입력 · AI 분석", "영문 이메일", "원가 계산", "단가 · 승인", "견적서 PDF"] as const;
 
 export type WorkflowState = {
   inquiry: string;
+  /** 문의와 함께 올린 RFQ PDF */
+  pdfs: InquiryPdf[];
   spec: RfqAnalysis | null;
   /** 화면의 분석 결과가 미리 저장된 예시인지 (실제 AI 분석을 돌리면 false) */
   isDemo: boolean;
   email: ReplyEmail | null;
   /** 이메일이 AI 대신 저장된 예시/템플릿으로 만들어졌는지 */
   emailIsDemo: boolean;
+  /** 고른 이메일 종류 (null이면 확인 필요 항목 유무로 자동 선택) */
+  emailType: EmailType | null;
   sheets: CostSheet[] | null;
   /** DB에서 불러온 기준 원가표 목록 */
   templates: CostTemplate[] | null;
@@ -38,10 +43,12 @@ export type WorkflowState = {
 
 const emptyState: WorkflowState = {
   inquiry: "",
+  pdfs: [],
   spec: null,
   isDemo: false,
   email: null,
   emailIsDemo: false,
+  emailType: null,
   sheets: null,
   templates: null,
   krwPerUsd: 1400,
@@ -130,7 +137,9 @@ export function Workflow() {
           <div className="lg:sticky lg:top-6 lg:self-start">
             <InquiryStep
               inquiry={state.inquiry}
+              pdfs={state.pdfs}
               onInquiryChange={(inquiry) => update({ inquiry })}
+              onPdfsChange={(pdfs) => update({ pdfs })}
               onAnalyzed={(spec, isDemo) => {
                 // 새 분석 결과가 나오면 이후 단계는 모두 초기화
                 setState((s) => ({
@@ -138,6 +147,7 @@ export function Workflow() {
                   krwPerUsd: s.krwPerUsd,
                   quoteCurrency: s.quoteCurrency,
                   inquiry: s.inquiry,
+                  pdfs: s.pdfs,
                   spec,
                   isDemo,
                 }));
@@ -164,10 +174,24 @@ export function Workflow() {
 
       {step === 1 && state.spec && (
         <EmailStep
-          inquiry={state.inquiry}
+          inquiry={
+            state.pdfs.length
+              ? `${state.inquiry}\n\n[첨부 PDF: ${state.pdfs.map((p) => p.name).join(", ")} — 사양은 분석 결과에 반영됨]`.trim()
+              : state.inquiry
+          }
           spec={state.spec}
           email={state.email}
           isDemo={state.emailIsDemo}
+          emailType={state.emailType ?? defaultEmailType(state.spec)}
+          quote={
+            state.approved && state.sheets && state.meta
+              ? buildQuoteSummary(
+                  { spec: state.spec, sheets: state.sheets, krwPerUsd: state.krwPerUsd, quoteCurrency: state.quoteCurrency },
+                  state.meta,
+                )
+              : null
+          }
+          onEmailTypeChange={(emailType) => update({ emailType })}
           onEmailChange={(email, demo) =>
             update(demo === undefined ? { email } : { email, emailIsDemo: demo })
           }
@@ -206,7 +230,13 @@ export function Workflow() {
             }))
           }
           onApprovedChange={(approved) =>
-            update({ approved, approvedAt: approved ? new Date().toISOString() : null })
+            setState((s) => ({
+              ...s,
+              approved,
+              approvedAt: approved ? new Date().toISOString() : null,
+              // 승인 시점에 견적번호를 정해 두어 이메일과 PDF가 같은 번호를 쓰게 한다
+              meta: approved && s.spec ? (s.meta ?? createInitialMeta(s.spec)) : s.meta,
+            }))
           }
           onBack={() => goTo(2)}
           onNext={() => goTo(4)}
@@ -223,6 +253,10 @@ export function Workflow() {
           approvedAt={state.approvedAt}
           meta={state.meta}
           onMetaChange={(meta) => update({ meta })}
+          onWriteEmail={() => {
+            update({ emailType: "quote_attached" });
+            goTo(1);
+          }}
           onBack={() => goTo(3)}
         />
       )}

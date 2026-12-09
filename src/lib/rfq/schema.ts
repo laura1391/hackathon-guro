@@ -86,6 +86,52 @@ export const ReplyEmailSchema = z.object({
 });
 export type ReplyEmail = z.infer<typeof ReplyEmailSchema>;
 
+/** 회신 이메일 종류 (기능 4) */
+export const EMAIL_TYPES = [
+  { key: "ack", label: "견적 문의 접수 회신", hint: "문의 감사 · 이해한 요구사항 확인 · 견적 송부 예정 안내", needsQuote: false },
+  { key: "missing", label: "누락 사양 추가 문의", hint: "정보 없음 · 확인 필요 항목을 번호 목록으로 질문", needsQuote: false },
+  { key: "price_delivery", label: "가격 · 납기 확인 회신", hint: "승인된 단가 · 총액과 납기 조건 안내", needsQuote: true },
+  { key: "quote_attached", label: "견적서 첨부 안내", hint: "견적서 PDF 첨부 안내 · 주요 조건 요약", needsQuote: true },
+  { key: "general", label: "일반 회신", hint: "아래 메모에 적은 내용으로 자유롭게 작성", needsQuote: false },
+] as const;
+export type EmailType = (typeof EMAIL_TYPES)[number]["key"];
+export const EMAIL_TYPE_KEYS = EMAIL_TYPES.map((t) => t.key) as [EmailType, ...EmailType[]];
+
+/** 이메일에 넣을 승인된 견적 요약 (가격·견적서 안내 이메일용) */
+export const QuoteSummarySchema = z.object({
+  quoteNo: z.string().max(100),
+  date: z.string().max(40),
+  validUntil: z.string().max(40),
+  currency: z.enum(["USD", "KRW"]),
+  incoterms: z.string().max(200),
+  paymentTerms: z.string().max(200),
+  delivery: z.string().max(200),
+  items: z
+    .array(
+      z.object({
+        description: z.string().max(300),
+        quantity: z.number().finite().min(0),
+        unit: z.string().max(30),
+        unitPrice: z.number().finite().min(0),
+      }),
+    )
+    .max(50),
+  total: z.number().finite().min(0),
+  attachmentName: z.string().max(200),
+});
+export type QuoteSummary = z.infer<typeof QuoteSummarySchema>;
+
+export const EmailRequestSchema = z.object({
+  type: z.enum(EMAIL_TYPE_KEYS),
+  /** 담당자 메모 — 이메일에 꼭 넣을 내용 (예: 납기 8~10주, 샘플 송부 등) */
+  note: z.string().max(2000),
+  quote: QuoteSummarySchema.nullable(),
+});
+export type EmailRequest = z.infer<typeof EmailRequestSchema>;
+
+/** 미확인 항목이 있으면 추가 문의, 없으면 접수 회신 */
+export const defaultEmailType = (spec: RfqAnalysis): EmailType => (listOpenItems(spec).length > 0 ? "missing" : "ack");
+
 /** 확인이 필요한 항목(정보 없음 또는 확인 필요) 목록 — 필수 항목만 */
 export type OpenItem = {
   scope: string; // "제품 1" | "거래 조건"

@@ -26,12 +26,29 @@ ${fieldGuide}
     단위가 없어 해석이 갈리는 경우. value에는 읽힌 그대로를 적고, note에 무엇을 확인해야 하는지 한국어로 씁니다.
 - 제품이 여러 개면 products에 제품별로 나눕니다. 결제 조건·인코텀즈·납기처럼 모든 제품에 공통인 조건은 commercial에 넣습니다.
 - 제품 언급이 전혀 없으면 모든 항목이 missing인 제품 하나를 넣습니다.
-- summary_ko는 한국어로, 나머지 value는 원문 언어 그대로 씁니다.`;
+- summary_ko는 한국어로, 나머지 value는 원문 언어 그대로 씁니다.
+- 첨부 문서(RFQ PDF 등)가 있으면 본문과 함께 읽습니다. 사양표·도면 메모도 확인하고,
+  본문과 첨부의 값이 다르면 unclear로 두고 note에 두 값을 적습니다.`;
 
-export async function analyzeRfq(inquiry: string): Promise<RfqAnalysis> {
+/** 바이어가 보낸 RFQ PDF (base64) */
+export type PdfAttachment = { name: string; data: string };
+
+export async function analyzeRfq(inquiry: string, pdfs: PdfAttachment[] = []): Promise<RfqAnalysis> {
+  const text = inquiry
+    ? `다음 바이어 문의를 분석해 주세요.${pdfs.length ? " 첨부 문서도 함께 분석하세요." : ""}\n\n<inquiry>\n${inquiry}\n</inquiry>`
+    : "첨부한 바이어 문의 문서를 분석해 주세요.";
   return callClaude({
     system: SYSTEM_PROMPT,
     format: betaZodOutputFormat(RfqAnalysisSchema),
-    userContent: `다음 바이어 문의를 분석해 주세요.\n\n<inquiry>\n${inquiry}\n</inquiry>`,
+    userContent: pdfs.length
+      ? [
+          ...pdfs.map((pdf) => ({
+            type: "document" as const,
+            title: pdf.name,
+            source: { type: "base64" as const, media_type: "application/pdf" as const, data: pdf.data },
+          })),
+          { type: "text" as const, text },
+        ]
+      : text,
   });
 }

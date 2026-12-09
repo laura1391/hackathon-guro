@@ -1,6 +1,7 @@
 import "server-only";
 import Anthropic from "@anthropic-ai/sdk";
 import type { AutoParseableBetaOutputFormat } from "@anthropic-ai/sdk/lib/beta-parser";
+import type { BetaContentBlockParam } from "@anthropic-ai/sdk/resources/beta/messages/messages";
 
 const MODEL = "claude-opus-5-5";
 
@@ -21,7 +22,8 @@ export async function callClaude<T>({
 }: {
   system: string;
   format: AutoParseableBetaOutputFormat<T>;
-  userContent: string;
+  /** 텍스트, 또는 PDF 문서 블록 등을 포함한 콘텐츠 블록 목록 */
+  userContent: string | BetaContentBlockParam[];
 }): Promise<T> {
   const response = await getClient().beta.messages.parse({
     model: MODEL,
